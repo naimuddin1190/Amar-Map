@@ -2,7 +2,7 @@ import type { User } from "firebase/auth";
 import { useAppStore, type AppUser } from "@/lib/store";
 import type { DictKey } from "@/lib/i18n";
 import { fb, firebaseEnabled } from "./index";
-import { startSavedSync } from "./sync";
+import { startSavedSync, startTripSync } from "./sync";
 
 let stopSync: (() => void) | null = null;
 
@@ -36,7 +36,9 @@ export function initAuth() {
         if (u) {
           const stopPlaces = startSavedSync(u.uid);
           const stopProfile = watchProfile(u.uid);
+          const stopTrips = startTripSync(u.uid);
           stopSync = () => {
+            stopTrips();
             stopPlaces();
             stopProfile();
           };

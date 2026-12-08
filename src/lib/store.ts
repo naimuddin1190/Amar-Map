@@ -7,12 +7,14 @@ import type {
   Lang,
   LngLat,
   MeasureKind,
+  NavTrip,
   NearbyCategory,
   PanelId,
   Place,
   Route,
   ThemeMode,
   TravelMode,
+  TripRecord,
 } from "./types";
 
 export interface AppUser {
@@ -99,6 +101,23 @@ interface AppState {
 
   // navigation
   nav: { active: boolean; simulate: boolean };
+  /** The trip under way (origin, start time, distance so far). */
+  navTrip: NavTrip | null;
+  /** The "you have arrived" card after a trip ends. */
+  arrival: TripRecord | null;
+  /** Saved trips (signed-in users), newest first. */
+  trips: TripRecord[];
+  /** A trip back home the user put off for later ("I'll go back later"). */
+  returnLater: { from: Place; to: Place; at: number } | null;
+  /** A saved trip opened as a receipt. */
+  tripView: TripRecord | null;
+  setArrival: (t: TripRecord | null) => void;
+  saveTrip: (t: TripRecord) => void;
+  removeTrip: (id: string) => void;
+  setReturnLater: (r: AppState["returnLater"]) => void;
+  setTripView: (t: TripRecord | null) => void;
+  /** Route from where you are back to a place (the way you came). */
+  goBackTo: (p: Place) => void;
   navFollow: boolean;
   voiceOn: boolean;
   setNavFollow: (v: boolean) => void;
@@ -221,7 +240,30 @@ export const useAppStore = create<AppState>()(
       removeSaved: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
       startNav: (simulate) => {
         if (!simulate) askNotificationPermission();
-        set({ nav: { active: true, simulate }, navFollow: true, panelOpen: false });
+        const s = get();
+        const origin = s.waypoints[0] ?? (s.userLocation ? myLocationPlace(s.userLocation) : null);
+        set({
+          nav: { active: true, simulate },
+          navFollow: true,
+          panelOpen: false,
+          arrival: null,
+          navTrip: origin ? { origin: { ...origin }, startedAt: Date.now(), traveledM: 0 } : null,
+        });
+      },
+      navTrip: null,
+      arrival: null,
+      trips: [],
+      returnLater: null,
+      tripView: null,
+      setArrival: (arrival) => set({ arrival }),
+      saveTrip: (t) => set((s) => ({ trips: [t, ...s.trips.filter((x) => x.id !== t.id)].slice(0, 200) })),
+      removeTrip: (id) => set((s) => ({ trips: s.trips.filter((x) => x.id !== id) })),
+      setReturnLater: (returnLater) => set({ returnLater }),
+      setTripView: (tripView) => set({ tripView }),
+      goBackTo: (p) => {
+        const s = get();
+        const here = s.userLocation ? myLocationPlace(s.userLocation) : null;
+        set({ waypoints: [here, { ...p, isMyLocation: undefined }], panel: "directions", panelOpen: true, returnLater: null, arrival: null });
       },
       stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true, navPose: null }),
       setVoiceOn: (voiceOn) => set({ voiceOn }),
@@ -324,12 +366,15 @@ export const useAppStore = create<AppState>()(
         bdHighlight: s.bdHighlight,
         mode: s.mode,
         savedPlaces: s.savedPlaces,
+        trips: s.trips,
+        returnLater: s.returnLater,
         voiceOn: s.voiceOn,
         measureKind: s.measureKind,
       }),
     },
   ),
 );
+
 
 export function myLocationPlace(u: { lng: number; lat: number }): Place {
   return { id: "my-location", name: "", lng: u.lng, lat: u.lat, isMyLocation: true };

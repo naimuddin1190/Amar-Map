@@ -17,6 +17,11 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Saved trips: only the signed-in owner can read or change them.
+    match /users/{uid}/trips/{tripId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Live location shares: anyone with the (random, unguessable) link can read one,
     // nobody can list them, and only the person sharing can create or change theirs.
     match /shares/{shareId} {

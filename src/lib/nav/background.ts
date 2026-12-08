@@ -1,4 +1,4 @@
-import type { Place, TravelMode } from "@/lib/types";
+import type { NavTrip, Place, TravelMode } from "@/lib/types";
 
 /**
  * Navigation outside the app: a silent, ongoing notification with the next
@@ -17,13 +17,14 @@ export interface NavSession {
   waypoints: Place[];
   mode: TravelMode;
   at: number;
+  trip?: NavTrip | null;
 }
 
-export function saveNavSession(waypoints: (Place | null)[], mode: TravelMode) {
+export function saveNavSession(waypoints: (Place | null)[], mode: TravelMode, trip?: NavTrip | null) {
   const wp = waypoints.filter(Boolean) as Place[];
   if (wp.length < 2) return;
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ waypoints: wp, mode, at: Date.now() } satisfies NavSession));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ waypoints: wp, mode, at: Date.now(), trip } satisfies NavSession));
   } catch {}
 }
 

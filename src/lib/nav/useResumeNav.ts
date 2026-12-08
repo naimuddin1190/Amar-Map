@@ -42,6 +42,8 @@ export function useResumeNav() {
           unsub?.();
           clearTimeout(timeout);
           s.startNav(false);
+          // Keep the trip's real start (where and when it began).
+          if (session.trip) useAppStore.setState({ navTrip: session.trip });
           s.showToast(translate(s.lang, "navResumed"));
         });
       });

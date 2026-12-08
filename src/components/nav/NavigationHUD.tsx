@@ -19,6 +19,10 @@ export default function NavigationHUD() {
   const voiceOn = useAppStore((s) => s.voiceOn);
   const setVoiceOn = useAppStore((s) => s.setVoiceOn);
   const stopNav = useAppStore((s) => s.stopNav);
+  const destName = useAppStore((s) => {
+    const d = s.waypoints[s.waypoints.length - 1];
+    return d && !d.isMyLocation ? d.name : "";
+  });
   const { prepared, progress, following, setFollowing, simSpeed, setSimSpeed, speedKmh } = useNavigation();
   const banglaVoiceMissing = useSyncExternalStore(
     noop,
@@ -105,65 +109,78 @@ export default function NavigationHUD() {
 
       {/* trip summary + controls */}
       <div className="absolute inset-x-2 bottom-2 z-40 pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[560px] md:-translate-x-1/2">
-        <div className="glass relative flex items-center gap-2 overflow-hidden rounded-[22px] p-3 pb-3.5">
-          <div className="absolute inset-x-0 bottom-0 h-1 bg-surface-3">
+        <div className="relative overflow-hidden rounded-[24px] border border-line bg-surface-solid/95 shadow-[0_20px_50px_-18px_rgba(15,23,42,.55)] backdrop-blur-xl">
+          <div className="absolute inset-x-0 top-0 h-[5px] bg-surface-3">
             <div
-              className="h-full bg-gradient-to-r from-accent to-cyan-400 transition-[width] duration-500"
+              className="h-full rounded-r-full bg-gradient-to-r from-emerald-400 via-sky-400 to-accent transition-[width] duration-500"
               style={{ width: `${Math.round(done * 1000) / 10}%` }}
             />
           </div>
-          <div className="min-w-0 flex-1 pl-1">
-            <div className="text-[22px] font-bold leading-tight text-ok">
-              {progress ? formatDuration(lang, progress.remainingS) : formatDuration(lang, prepared.route.duration)}
+          <div className="flex items-center gap-2 p-3 pt-4">
+            <div className="min-w-0 flex-1 pl-1">
+              <div className="flex items-baseline gap-2">
+                <span className="text-[24px] font-extrabold leading-tight tracking-tight text-emerald-600 dark:text-emerald-400">
+                  {progress ? formatDuration(lang, progress.remainingS) : formatDuration(lang, prepared.route.duration)}
+                </span>
+                {eta && (
+                  <span className="flex items-center gap-1 text-[13px] font-semibold text-fg-2">
+                    <Clock size={13} className="shrink-0" />
+                    <span className="tabular-nums">{eta}</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-fg-2">
+                <span className="shrink-0">{formatDistance(lang, progress?.remainingM ?? prepared.route.distance)}</span>
+                {destName && (
+                  <>
+                    <span className="size-1 shrink-0 rounded-full bg-fg-3" />
+                    <Flag size={12} className="shrink-0 text-rose-500" />
+                    <span className="truncate">{destName}</span>
+                  </>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 truncate text-[13px] font-medium text-fg-2">
-              <span>{formatDistance(lang, progress?.remainingM ?? prepared.route.distance)}</span>
-              {eta && (
-                <>
-                  <span className="size-1 rounded-full bg-fg-3" />
-                  <Clock size={13} className="shrink-0" />
-                  <span className="tabular-nums">{eta}</span>
-                </>
-              )}
-            </div>
-          </div>
 
-          {!following && (
+            {!following && (
+              <button
+                onClick={() => setFollowing(true)}
+                className="flex h-12 items-center gap-1.5 rounded-full bg-accent/12 px-3.5 text-sm font-semibold text-accent hover:bg-accent/20 active:scale-95"
+              >
+                <Crosshair size={17} /> <span className="hidden sm:inline">{t("recenter")}</span>
+              </button>
+            )}
+            {nav.simulate && (
+              <button
+                onClick={() => setSimSpeed(simSpeed === 1 ? 4 : simSpeed === 4 ? 10 : 1)}
+                className="flex h-12 items-center gap-1.5 rounded-full bg-surface-3 px-3.5 text-sm font-bold hover:brightness-95 active:scale-95"
+                title={t("speedUp")}
+              >
+                <Gauge size={16} /> {simSpeed}×
+              </button>
+            )}
             <button
-              onClick={() => setFollowing(true)}
-              className="flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-medium hover:bg-surface-3"
+              onClick={() => {
+                if (voiceOn) stopSpeaking();
+                setVoiceOn(!voiceOn);
+              }}
+              className={clsx(
+                "grid size-12 place-items-center rounded-full transition active:scale-95",
+                voiceOn ? "bg-accent/12 text-accent hover:bg-accent/20" : "bg-surface-3 text-fg-3 hover:brightness-95",
+              )}
+              title={voiceOn ? t("voiceOn") : t("voiceOff")}
+              aria-label={voiceOn ? t("voiceOn") : t("voiceOff")}
+              aria-pressed={voiceOn}
             >
-              <Crosshair size={16} /> <span className="hidden sm:inline">{t("recenter")}</span>
+              {voiceOn ? <Volume2 size={19} /> : <VolumeX size={19} />}
             </button>
-          )}
-          {nav.simulate && (
             <button
-              onClick={() => setSimSpeed(simSpeed === 1 ? 4 : simSpeed === 4 ? 10 : 1)}
-              className="flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-surface-3"
-              title={t("speedUp")}
+              onClick={exit}
+              className="flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-8px_rgba(225,29,72,.8)] hover:brightness-110 active:scale-95"
+              aria-label={t("exitNav")}
             >
-              <Gauge size={16} /> {simSpeed}×
+              <X size={19} strokeWidth={2.6} /> <span className="hidden min-[400px]:inline md:inline">{t("exitNav")}</span>
             </button>
-          )}
-          <button
-            onClick={() => {
-              if (voiceOn) stopSpeaking();
-              setVoiceOn(!voiceOn);
-            }}
-            className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3"
-            title={voiceOn ? t("voiceOn") : t("voiceOff")}
-            aria-label={voiceOn ? t("voiceOn") : t("voiceOff")}
-            aria-pressed={voiceOn}
-          >
-            {voiceOn ? <Volume2 size={18} /> : <VolumeX size={18} className="text-fg-3" />}
-          </button>
-          <button
-            onClick={exit}
-            className="flex h-11 items-center gap-1.5 rounded-xl bg-danger px-3.5 text-sm font-semibold text-white hover:brightness-110 active:scale-95"
-            aria-label={t("exitNav")}
-          >
-            <X size={18} /> <span className="hidden min-[400px]:inline md:inline">{t("exitNav")}</span>
-          </button>
+          </div>
         </div>
       </div>
     </>

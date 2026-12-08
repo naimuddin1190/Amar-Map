@@ -9,7 +9,7 @@ import { locateMe, restartLocationWatch } from "@/lib/hooks";
 import { formatDistance, formatDuration, translate } from "@/lib/i18n";
 import { clearNavSession, closeNavNotification, saveNavSession, showNavNotification } from "./background";
 import { describeStep } from "@/lib/i18n/maneuver";
-import type { Lang, Place, Route, RouteStep, TravelMode } from "@/lib/types";
+import type { Lang, Place, Route, RouteStep, TravelMode, TripRecord } from "@/lib/types";
 import { haptic } from "@/lib/ui/viewport";
 import { speak, spokenDistance, spokenLang, stopSpeaking } from "./voice";
 
@@ -391,9 +391,10 @@ export function useNavigation() {
   // ---- outside the app: saved trip, ongoing notification, GPS restart ----
   const waypoints = useAppStore((s) => s.waypoints);
   const realNav = nav.active && !nav.simulate;
+  const navTrip = useAppStore((s) => s.navTrip);
   useEffect(() => {
-    if (realNav) saveNavSession(waypoints, mode);
-  }, [realNav, waypoints, mode]);
+    if (realNav) saveNavSession(waypoints, mode, navTrip);
+  }, [realNav, waypoints, mode, navTrip]);
   // Only when a trip ends: on first load a saved trip is still waiting to resume.
   const hadTrip = useRef(false);
   useEffect(() => {
@@ -442,6 +443,64 @@ export function useNavigation() {
       window.removeEventListener("pageshow", onShow);
     };
   }, [realNav]);
+
+  // Distance actually travelled (GPS jumps and standing still don't count).
+  const lastPt = useRef<[number, number] | null>(null);
+  useEffect(() => {
+    if (!nav.active) {
+      lastPt.current = null;
+      return;
+    }
+    if (!userLocation || userLocation.accuracy > 60) return;
+    const pt: [number, number] = [userLocation.lng, userLocation.lat];
+    const prev = lastPt.current;
+    if (!prev) {
+      lastPt.current = pt;
+      return;
+    }
+    const d = distance(prev, pt, { units: "meters" });
+    if (d < 8) return;
+    lastPt.current = pt;
+    if (d > 500) return;
+    const trip = useAppStore.getState().navTrip;
+    if (trip) useAppStore.setState({ navTrip: { ...trip, traveledM: trip.traveledM + d } });
+  }, [nav.active, userLocation]);
+
+  // Arrived: end navigation and show the trip summary.
+  const arrivedOnce = useRef(false);
+  useEffect(() => {
+    if (!nav.active) {
+      arrivedOnce.current = false;
+      return;
+    }
+    if (!progress?.arrived || arrivedOnce.current || !prepared) return;
+    arrivedOnce.current = true;
+    const s = useAppStore.getState();
+    const now = Date.now();
+    const wp = s.waypoints.filter(Boolean) as Place[];
+    const to = wp[wp.length - 1];
+    const trip = s.navTrip;
+    const from = trip?.origin ?? wp[0];
+    if (!to || !from) return;
+    const startedAt = trip?.startedAt ?? now - prepared.route.duration * 1000;
+    const record: TripRecord = {
+      id: `trip-${now.toString(36)}`,
+      from,
+      to,
+      stops: wp.slice(1, -1).filter((p) => !p.isMyLocation),
+      mode,
+      startedAt,
+      arrivedAt: now,
+      distanceM: Math.round(trip && trip.traveledM > 0.5 * prepared.route.distance ? trip.traveledM : prepared.route.distance),
+      durationS: Math.max(60, Math.round((now - startedAt) / 1000)),
+    };
+    // Let "you have arrived" be heard, then close navigation and show the card.
+    setTimeout(() => {
+      if (!useAppStore.getState().nav.active) return;
+      useAppStore.getState().stopNav();
+      useAppStore.setState({ arrival: record });
+    }, 1500);
+  }, [nav.active, progress?.arrived, prepared, mode]);
 
   // A fresh route arrived (after a reroute): allow rerouting again.
   useEffect(() => {

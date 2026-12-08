@@ -1,5 +1,5 @@
 import { useAppStore } from "@/lib/store";
-import type { Place } from "@/lib/types";
+import type { Place, TripRecord } from "@/lib/types";
 import { fb } from "./index";
 
 /** Firestore document ids can't contain "/". */
@@ -77,6 +77,75 @@ export function startSavedSync(uid: string): () => void {
     unsubStore = useAppStore.subscribe((s, prev) => {
       if (applying || s.savedPlaces === prev.savedPlaces || first) return;
       push(s.savedPlaces);
+    });
+  });
+
+  return () => {
+    stopped = true;
+    unsubSnap();
+    unsubStore();
+  };
+}
+
+/** Undefined fields are not allowed in Firestore documents. */
+function clean<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+/**
+ * Keeps saved trips in users/{uid}/trips, the same way as places: trips saved on
+ * this device go up to the account, and trips from other devices come down.
+ */
+export function startTripSync(uid: string): () => void {
+  let stopped = false;
+  let unsubSnap = () => {};
+  let unsubStore = () => {};
+  let cloud = new Set<string>();
+  let applying = false;
+  let ready = false;
+
+  fb().then(({ db, fs }) => {
+    if (stopped) return;
+    const col = fs.collection(db, "users", uid, "trips");
+    const push = (list: TripRecord[]) => {
+      const ids = new Set(list.map((t) => t.id));
+      for (const t of list) {
+        if (cloud.has(t.id)) continue;
+        cloud.add(t.id);
+        fs.setDoc(fs.doc(col, docId(t.id)), clean(t)).catch(() => {});
+      }
+      for (const id of [...cloud]) {
+        if (ids.has(id)) continue;
+        cloud.delete(id);
+        fs.deleteDoc(fs.doc(col, docId(id))).catch(() => {});
+      }
+    };
+    unsubSnap = fs.onSnapshot(
+      col,
+      (snap) => {
+        const remote: TripRecord[] = [];
+        snap.forEach((d) => {
+          remote.push(d.data() as TripRecord);
+        });
+        cloud = new Set(remote.map((t) => t.id));
+        const local = useAppStore.getState().trips;
+        const merged = ready
+          ? [...local.filter((t) => cloud.has(t.id)), ...remote.filter((r) => !local.some((l) => l.id === r.id))]
+          : [...local, ...remote.filter((r) => !local.some((l) => l.id === r.id))];
+        merged.sort((a, b) => b.arrivedAt - a.arrivedAt);
+        ready = true;
+        applying = true;
+        useAppStore.setState({ trips: merged });
+        applying = false;
+        push(merged);
+      },
+      () => {
+        // rules not published yet or offline: trips stay on this device
+      },
+    );
+    unsubStore = useAppStore.subscribe((s, prev) => {
+      if (applying || !ready || s.trips === prev.trips) return;
+      push(s.trips);
     });
   });
 

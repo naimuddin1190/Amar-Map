@@ -16,6 +16,8 @@ import WatchCard from "./account/WatchCard";
 import { initAuth } from "@/lib/firebase/auth";
 import { watchShare } from "@/lib/firebase/live";
 import { useResumeNav } from "@/lib/nav/useResumeNav";
+import ArrivalSheet from "./trips/ArrivalSheet";
+import TripReceipt from "./trips/TripReceipt";
 
 export default function AppShell() {
   const theme = useAppStore((s) => s.theme);
@@ -64,6 +66,8 @@ export default function AppShell() {
       {!navigating && <MapControls />}
       {!navigating && liveId && <WatchCard onClose={closeWatch} />}
       <NavigationHUD />
+      <ArrivalSheet />
+      <TripReceipt />
       <AccountSheet />
       <Toast />
       <footer className="pointer-events-none absolute bottom-0 left-0 right-0 hidden justify-between px-4 py-1.5 text-[11px] text-fg-3 md:flex">

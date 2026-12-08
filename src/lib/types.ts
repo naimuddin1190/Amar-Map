@@ -52,3 +52,24 @@ export type NearbyCategory =
   | "hotel"
   | "parking"
   | "ev";
+
+/** A finished trip, kept when a signed-in user saves it after arriving. */
+export interface TripRecord {
+  id: string;
+  from: Place;
+  to: Place;
+  /** Stops on the way, in order. */
+  stops: Place[];
+  mode: TravelMode;
+  startedAt: number;
+  arrivedAt: number;
+  distanceM: number;
+  durationS: number;
+}
+
+/** The trip being navigated: where it began and how far has been travelled. */
+export interface NavTrip {
+  origin: Place;
+  startedAt: number;
+  traveledM: number;
+}

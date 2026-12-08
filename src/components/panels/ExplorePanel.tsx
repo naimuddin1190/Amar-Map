@@ -35,19 +35,29 @@ import { distance } from "@turf/turf";
 import { mapPadding } from "@/lib/ui/viewport";
 import { clearReach, REACH_COLORS, showReach } from "@/lib/reach";
 import { MODES } from "./DirectionsPanel";
+import ReturnLaterCard from "../trips/ReturnLaterCard";
 
 const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
-  { id: "restaurant", icon: Utensils, color: "text-orange-400 bg-orange-500/12" },
-  { id: "hospital", icon: Hospital, color: "text-red-400 bg-red-500/12" },
-  { id: "pharmacy", icon: Pill, color: "text-emerald-400 bg-emerald-500/12" },
-  { id: "atm", icon: Landmark, color: "text-teal-400 bg-teal-500/12" },
-  { id: "fuel", icon: Fuel, color: "text-yellow-400 bg-yellow-500/12" },
-  { id: "mosque", icon: MoonStar, color: "text-green-400 bg-green-500/12" },
-  { id: "school", icon: GraduationCap, color: "text-violet-400 bg-violet-500/12" },
-  { id: "hotel", icon: BedDouble, color: "text-fuchsia-400 bg-fuchsia-500/12" },
-  { id: "parking", icon: CircleParking, color: "text-blue-400 bg-blue-500/12" },
-  { id: "ev", icon: PlugZap, color: "text-cyan-400 bg-cyan-500/12" },
+  { id: "restaurant", icon: Utensils, color: "from-orange-400 to-rose-500 shadow-orange-500/30" },
+  { id: "hospital", icon: Hospital, color: "from-rose-400 to-red-600 shadow-red-500/30" },
+  { id: "pharmacy", icon: Pill, color: "from-emerald-400 to-green-600 shadow-emerald-500/30" },
+  { id: "atm", icon: Landmark, color: "from-teal-400 to-cyan-600 shadow-teal-500/30" },
+  { id: "fuel", icon: Fuel, color: "from-amber-400 to-orange-500 shadow-amber-500/30" },
+  { id: "mosque", icon: MoonStar, color: "from-green-400 to-emerald-700 shadow-green-500/30" },
+  { id: "school", icon: GraduationCap, color: "from-violet-400 to-indigo-600 shadow-violet-500/30" },
+  { id: "hotel", icon: BedDouble, color: "from-fuchsia-400 to-pink-600 shadow-fuchsia-500/30" },
+  { id: "parking", icon: CircleParking, color: "from-sky-400 to-blue-600 shadow-blue-500/30" },
+  { id: "ev", icon: PlugZap, color: "from-cyan-400 to-sky-600 shadow-cyan-500/30" },
 ];
+
+/** "Good evening, Naim" by the hour of the day. */
+function greetingKey(h: number): DictKey {
+  if (h >= 5 && h < 12) return "greetMorning";
+  if (h >= 12 && h < 16) return "greetNoon";
+  if (h >= 16 && h < 18) return "greetAfternoon";
+  if (h >= 18 && h < 21) return "greetEvening";
+  return "greetNight";
+}
 
 /** "Where to?" straight from the home card: from my location to a place typed here. */
 function QuickRoute() {
@@ -82,6 +92,7 @@ export default function ExplorePanel() {
   const category = useAppStore((s) => s.nearbyCategory);
   const setNearby = useAppStore((s) => s.setNearby);
   const selectPlace = useAppStore((s) => s.selectPlace);
+  const userName = useAppStore((s) => s.user?.name?.split(" ")[0] ?? "");
   const [loadingCat, setLoadingCat] = useState<NearbyCategory | null>(null);
 
   const runNearby = async (c: NearbyCategory) => {
@@ -125,7 +136,11 @@ export default function ExplorePanel() {
       ) : (
         <div className="flex items-start gap-3 px-1 pt-1">
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold">{t("welcomeTitle")}</h2>
+            <p className="bg-gradient-to-r from-accent to-accent-2 bg-clip-text text-[13px] font-semibold text-transparent">
+              {t(greetingKey(new Date().getHours()))}
+              {userName ? `, ${userName}` : ""}
+            </p>
+            <h2 className="text-[19px] font-bold tracking-tight">{t("welcomeTitle")}</h2>
             <p className="mt-1 text-sm text-fg-2">{t("welcomeBody")}</p>
           </div>
           <button
@@ -137,6 +152,7 @@ export default function ExplorePanel() {
           </button>
         </div>
       )}
+      {!selected && <ReturnLaterCard />}
       {!selected && <QuickRoute />}
 
       <div>
@@ -150,11 +166,11 @@ export default function ExplorePanel() {
               key={id}
               onClick={() => runNearby(id)}
               className={clsx(
-                "flex flex-col items-center gap-1.5 rounded-xl border px-1 py-2.5 text-[10.5px] font-medium transition active:scale-95",
-                category === id ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:bg-surface-3",
+                "flex flex-col items-center gap-1.5 rounded-2xl border px-1 py-2.5 text-[10.5px] font-medium transition hover:-translate-y-0.5 active:scale-95",
+                category === id ? "border-accent bg-accent/10 ring-2 ring-accent/30" : "border-line bg-surface-2 hover:bg-surface-3",
               )}
             >
-              <span className={clsx("grid size-8 place-items-center rounded-lg", color)}>
+              <span className={clsx("grid size-9 place-items-center rounded-xl bg-gradient-to-br text-white shadow-md", color)}>
                 {loadingCat === id ? <Loader2 size={16} className="animate-spin" /> : <Icon size={16} />}
               </span>
               <span className="w-full truncate text-center">{t(id as DictKey)}</span>
