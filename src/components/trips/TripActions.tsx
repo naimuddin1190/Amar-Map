@@ -3,7 +3,7 @@
 import { Eye, Printer } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
-import { shareOnWhatsApp } from "@/lib/trips";
+import { shareOnWhatsApp } from "@/lib/tripImage";
 import type { TripRecord } from "@/lib/types";
 import WhatsAppIcon from "./WhatsAppIcon";
 
@@ -30,7 +30,7 @@ export default function TripActions({ trip, view = true }: { trip: TripRecord; v
         <Printer size={16} className="text-fg-2" /> {t("printTrip")}
       </button>
       <button
-        onClick={() => shareOnWhatsApp(lang, trip)}
+        onClick={() => shareOnWhatsApp(lang, trip, useAppStore.getState().showToast)}
         className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#25D366] text-[13.5px] font-semibold text-white shadow-[0_8px_20px_-8px_rgba(37,211,102,.8)] transition hover:brightness-105 active:scale-[.97]"
         aria-label={t("sendWhatsApp")}
       >

@@ -6,7 +6,8 @@ import { Bookmark, ChevronRight, Navigation, Route as RouteIcon, Trash2, X } fro
 import { useAppStore } from "@/lib/store";
 import { formatDistance, formatDuration, useT } from "@/lib/i18n";
 import { flyTo } from "@/lib/map/instance";
-import { placeLabel, shareOnWhatsApp, tripTime } from "@/lib/trips";
+import { placeLabel, tripTime } from "@/lib/trips";
+import { shareOnWhatsApp } from "@/lib/tripImage";
 import WhatsAppIcon from "../trips/WhatsAppIcon";
 
 export default function SavedPanel() {
@@ -120,7 +121,7 @@ export default function SavedPanel() {
                 </button>
                 <div className="flex border-t border-line">
                   <button
-                    onClick={() => shareOnWhatsApp(lang, trip)}
+                    onClick={() => shareOnWhatsApp(lang, trip, useAppStore.getState().showToast)}
                     className="flex h-9 flex-1 items-center justify-center gap-1.5 text-[12.5px] font-semibold text-[#1da851] hover:bg-surface-3"
                   >
                     <WhatsAppIcon size={15} /> {t("sendWhatsApp")}

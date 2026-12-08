@@ -375,7 +375,6 @@ export const useAppStore = create<AppState>()(
   ),
 );
 
-
 export function myLocationPlace(u: { lng: number; lat: number }): Place {
   return { id: "my-location", name: "", lng: u.lng, lat: u.lat, isMyLocation: true };
 }

@@ -50,7 +50,3 @@ export function tripShareText(lang: Lang, t: TripRecord) {
   ];
   return lines.join("\n");
 }
-
-export function shareOnWhatsApp(lang: Lang, t: TripRecord) {
-  window.open(`https://wa.me/?text=${encodeURIComponent(tripShareText(lang, t))}`, "_blank", "noopener");
-}
