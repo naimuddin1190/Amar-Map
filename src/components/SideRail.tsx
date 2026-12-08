@@ -1,0 +1,63 @@
+"use client";
+
+import { Bookmark, Compass, Layers, Navigation, Radar } from "lucide-react";
+import clsx from "clsx";
+import { useAppStore } from "@/lib/store";
+import { useT, type DictKey } from "@/lib/i18n";
+import type { PanelId } from "@/lib/types";
+
+const ITEMS: { id: PanelId | "saved" | "live"; icon: typeof Compass; label: DictKey; soon?: boolean }[] = [
+  { id: "explore", icon: Compass, label: "explore" },
+  { id: "directions", icon: Navigation, label: "directions" },
+  { id: "layers", icon: Layers, label: "layers" },
+  { id: "saved", icon: Bookmark, label: "saved", soon: true },
+  { id: "live", icon: Radar, label: "liveTracking", soon: true },
+];
+
+export default function SideRail() {
+  const t = useT();
+  const panel = useAppStore((s) => s.panel);
+  const panelOpen = useAppStore((s) => s.panelOpen);
+  const openPanel = useAppStore((s) => s.openPanel);
+  const setPanelOpen = useAppStore((s) => s.setPanelOpen);
+
+  return (
+    <nav
+      className={clsx(
+        "glass absolute z-20 flex",
+        // mobile: bottom bar · desktop: left rail
+        "inset-x-2 bottom-2 justify-around rounded-2xl p-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]",
+        "md:inset-x-auto md:bottom-auto md:left-3 md:top-[76px] md:w-[78px] md:flex-col md:justify-start md:gap-1 md:p-2",
+      )}
+    >
+      {ITEMS.map(({ id, icon: Icon, label, soon }) => {
+        const active = !soon && panel === id && panelOpen;
+        return (
+          <button
+            key={id}
+            disabled={soon}
+            onClick={() => {
+              if (soon) return;
+              if (active) setPanelOpen(false);
+              else openPanel(id as PanelId);
+            }}
+            title={soon ? `${t(label)} · ${t("soon")}` : t(label)}
+            className={clsx(
+              "relative flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10.5px] font-medium transition md:flex-none md:py-2.5",
+              active ? "chip-active" : "text-fg-2 hover:bg-surface-3 hover:text-fg",
+              soon && "cursor-not-allowed opacity-45 hover:bg-transparent",
+            )}
+          >
+            <Icon size={19} strokeWidth={2} />
+            <span className="w-full truncate text-center leading-tight">{t(label)}</span>
+            {soon && (
+              <span className="absolute right-1 top-1 hidden rounded bg-surface-3 px-1 text-[8px] leading-3 text-fg-3 md:block">
+                {t("soon")}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

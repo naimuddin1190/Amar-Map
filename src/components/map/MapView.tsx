@@ -1,0 +1,420 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import maplibregl, { type GeoJSONSource, type Map as MLMap, type MapMouseEvent } from "maplibre-gl";
+import { along, bbox, circle, length } from "@turf/turf";
+import { useAppStore } from "@/lib/store";
+import { setMapInstance } from "@/lib/map/instance";
+import {
+  applyBuildings3d,
+  applyLabelLanguage,
+  applyMidnightTint,
+  applyTerrain,
+  isDarkStyle,
+  styleUrl,
+} from "@/lib/map/styles";
+import { DHAKA, reverseGeocode } from "@/lib/geo/client";
+import { formatDuration, translate } from "@/lib/i18n";
+import type { Place } from "@/lib/types";
+
+// This module only loads in the browser (ssr: false).
+const INITIAL_HASH = typeof window !== "undefined" ? window.location.hash : "";
+
+const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+function el(className: string, html = ""): HTMLDivElement {
+  const d = document.createElement("div");
+  d.className = className;
+  d.innerHTML = html;
+  return d;
+}
+
+const PIN_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/></svg>';
+
+/** Padding so fitted content is not hidden behind the side panel / bottom sheet. */
+function fitPadding() {
+  const mobile = window.innerWidth < 768;
+  return mobile
+    ? { top: 90, bottom: Math.round(window.innerHeight * 0.45), left: 40, right: 40 }
+    : { top: 110, bottom: 80, left: 540, right: 110 };
+}
+
+function ensureOverlayLayers(map: MLMap, dark: boolean) {
+  if (!map.getSource("am-accuracy")) {
+    map.addSource("am-accuracy", { type: "geojson", data: EMPTY });
+    map.addLayer({
+      id: "am-accuracy",
+      type: "fill",
+      source: "am-accuracy",
+      paint: { "fill-color": "#3b82f6", "fill-opacity": 0.12 },
+    });
+  }
+  if (!map.getSource("am-routes")) {
+    map.addSource("am-routes", { type: "geojson", data: EMPTY, lineMetrics: true });
+    map.addLayer({
+      id: "am-route-alt",
+      type: "line",
+      source: "am-routes",
+      filter: ["==", ["get", "active"], false],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": dark ? "#5b6b8c" : "#94a3b8",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 4, 16, 9],
+        "line-opacity": 0.85,
+      },
+    });
+    map.addLayer({
+      id: "am-route-casing",
+      type: "line",
+      source: "am-routes",
+      filter: ["==", ["get", "active"], true],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": dark ? "#0a1a3a" : "#1e3a8a",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 16, 15],
+        "line-opacity": 0.9,
+      },
+    });
+    map.addLayer({
+      id: "am-route-glow",
+      type: "line",
+      source: "am-routes",
+      filter: ["==", ["get", "active"], true],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#3b82f6",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 14, 16, 26],
+        "line-blur": 12,
+        "line-opacity": dark ? 0.45 : 0.25,
+      },
+    });
+    map.addLayer({
+      id: "am-route-line",
+      type: "line",
+      source: "am-routes",
+      filter: ["==", ["get", "active"], true],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 10],
+        "line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, "#10b981", 0.5, "#3b82f6", 1, "#6366f1"],
+      },
+    });
+  }
+}
+
+export default function MapView() {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const styleReady = useRef(false);
+  const currentStyle = useRef<string>("");
+  const [styleTick, setStyleTick] = useState(0);
+  const [mapReady, setMapReady] = useState(false);
+
+  const lang = useAppStore((s) => s.lang);
+  const theme = useAppStore((s) => s.theme);
+  const basemap = useAppStore((s) => s.basemap);
+  const buildings3d = useAppStore((s) => s.buildings3d);
+  const terrain = useAppStore((s) => s.terrain);
+  const routes = useAppStore((s) => s.routes);
+  const activeRoute = useAppStore((s) => s.activeRoute);
+  const waypoints = useAppStore((s) => s.waypoints);
+  const selectedPlace = useAppStore((s) => s.selectedPlace);
+  const results = useAppStore((s) => s.results);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const panel = useAppStore((s) => s.panel);
+
+  const dark = isDarkStyle(basemap, theme);
+  const url = styleUrl(basemap, theme);
+
+  // ---- create the map once ----
+  useEffect(() => {
+    if (!container.current) return;
+    const s = useAppStore.getState();
+    const initialUrl = styleUrl(s.basemap, s.theme);
+    currentStyle.current = initialUrl;
+    // A shared link (#map=zoom/lat/lng/...) decides the starting view; otherwise Dhaka.
+    // React StrictMode mounts twice in dev and MapLibre clears the hash when the
+    // first map is removed, so restore the link the page was opened with.
+    if (!/[#&]map=/.test(window.location.hash) && /[#&]map=/.test(INITIAL_HASH)) {
+      history.replaceState(history.state, "", INITIAL_HASH);
+    }
+    const fromHash = /[#&]map=/.test(window.location.hash);
+    const map = new maplibregl.Map({
+      container: container.current,
+      style: initialUrl,
+      ...(fromHash
+        ? {}
+        : { center: DHAKA, zoom: 12.5, pitch: s.buildings3d ? 50 : 0, bearing: s.buildings3d ? -12 : 0 }),
+      maxPitch: 75,
+      attributionControl: false,
+      hash: "map",
+    });
+    mapRef.current = map;
+    setMapInstance(map);
+
+    map.on("style.load", () => {
+      styleReady.current = true;
+      setStyleTick((t) => t + 1);
+    });
+    map.once("load", () => setMapReady(true));
+
+    map.on("click", "am-route-alt", (e) => {
+      const i = e.features?.[0]?.properties?.i;
+      if (typeof i === "number") useAppStore.getState().setActiveRoute(i);
+    });
+    map.on("mouseenter", "am-route-alt", () => (map.getCanvas().style.cursor = "pointer"));
+    map.on("mouseleave", "am-route-alt", () => (map.getCanvas().style.cursor = ""));
+
+    map.on("click", (e: MapMouseEvent) => onMapClick(map, e));
+
+    return () => {
+      setMapInstance(null);
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // ---- switch base style ----
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || currentStyle.current === url) return;
+    currentStyle.current = url;
+    styleReady.current = false;
+    map.setStyle(url);
+  }, [url]);
+
+  // ---- overlays that live inside the style (re-applied after each style load) ----
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    applyLabelLanguage(map, lang);
+  }, [styleTick, lang]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    if (currentStyle.current.endsWith("/dark")) applyMidnightTint(map);
+  }, [styleTick]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    applyTerrain(map, terrain, dark);
+    applyBuildings3d(map, buildings3d, dark);
+    ensureOverlayLayers(map, dark);
+  }, [styleTick, buildings3d, terrain, dark]);
+
+  // Tilt the camera when 3D is switched.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const want3d = buildings3d || terrain;
+    map.easeTo({ pitch: want3d ? 55 : 0, bearing: want3d ? map.getBearing() || -12 : 0, duration: 900 });
+  }, [buildings3d, terrain, mapReady]);
+
+  // ---- routes ----
+  const routeBubbles = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    ensureOverlayLayers(map, dark);
+    const fc: GeoJSON.FeatureCollection = {
+      type: "FeatureCollection",
+      // Draw alternatives first so the active one sits on top.
+      features: routes
+        .map((r, i) => ({ type: "Feature" as const, geometry: r.geometry, properties: { i, active: i === activeRoute } }))
+        .sort((a, b) => Number(a.properties.active) - Number(b.properties.active)),
+    };
+    (map.getSource("am-routes") as GeoJSONSource).setData(fc);
+
+    routeBubbles.current.forEach((m) => m.remove());
+    routeBubbles.current = routes.map((r, i) => {
+      const feat = { type: "Feature" as const, geometry: r.geometry, properties: {} };
+      // Spread labels along each route so they don't sit on top of each other.
+      const pt = along(feat, length(feat) * ([0.5, 0.28, 0.72, 0.4][i] ?? 0.5));
+      const b = el(
+        `am-route-bubble ${i === activeRoute ? "is-active" : ""}`,
+        `<b>${formatDuration(lang, r.duration)}</b>`,
+      );
+      b.onclick = (ev) => {
+        ev.stopPropagation();
+        useAppStore.getState().setActiveRoute(i);
+      };
+      return new maplibregl.Marker({ element: b, anchor: "bottom" })
+        .setLngLat(pt.geometry.coordinates as [number, number])
+        .addTo(map);
+    });
+  }, [routes, activeRoute, styleTick, dark, lang]);
+
+  // Fit the camera to a fresh set of routes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !routes.length) return;
+    const [w, s, e, n] = bbox({ type: "Feature", geometry: routes[0].geometry, properties: {} });
+    map.fitBounds(
+      [
+        [w, s],
+        [e, n],
+      ],
+      { padding: fitPadding(), maxZoom: 16, duration: 900 },
+    );
+  }, [routes]);
+
+  // ---- waypoint markers ----
+  const wpMarkers = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    wpMarkers.current.forEach((m) => m.remove());
+    const last = waypoints.length - 1;
+    wpMarkers.current = waypoints.flatMap((w, i) => {
+      if (!w || w.isMyLocation) return [];
+      const kind = i === 0 ? "start" : i === last ? "end" : "via";
+      const label = kind === "via" ? String.fromCharCode(64 + i) : "";
+      const head = `<div class="am-wp am-wp-${kind}">${label ? `<span>${label}</span>` : PIN_SVG}</div>`;
+      const m = new maplibregl.Marker({ element: el("am-pin", head), anchor: "bottom", draggable: true })
+        .setLngLat([w.lng, w.lat])
+        .addTo(map);
+      m.on("dragend", async () => {
+        const { lng, lat } = m.getLngLat();
+        const s = useAppStore.getState();
+        s.setWaypoint(i, { id: `pin:${lat},${lng}`, name: translate(s.lang, "droppedPin"), lng, lat });
+        const p = await reverseGeocode(lng, lat, s.lang).catch(() => null);
+        if (p) useAppStore.getState().setWaypoint(i, { ...p, lng, lat });
+      });
+      return [m];
+    });
+  }, [waypoints]);
+
+  // Centre on a single chosen waypoint when there's no route yet.
+  useEffect(() => {
+    const filled = waypoints.filter(Boolean) as Place[];
+    if (filled.length === 1 && !filled[0].isMyLocation) {
+      mapRef.current?.flyTo({ center: [filled[0].lng, filled[0].lat], zoom: Math.max(mapRef.current.getZoom(), 14) });
+    }
+  }, [waypoints]);
+
+  // ---- selected place ----
+  const selMarker = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    selMarker.current?.remove();
+    selMarker.current = null;
+    if (selectedPlace && panel === "explore") {
+      selMarker.current = new maplibregl.Marker({ element: el("am-pin", `<div class="am-sel">${PIN_SVG}</div>`), anchor: "bottom" })
+        .setLngLat([selectedPlace.lng, selectedPlace.lat])
+        .addTo(map);
+    }
+  }, [selectedPlace, panel]);
+
+  // ---- nearby results ----
+  const resMarkers = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    resMarkers.current.forEach((m) => m.remove());
+    if (panel !== "explore") {
+      resMarkers.current = [];
+      return;
+    }
+    resMarkers.current = results.map((p) => {
+      const d = el(`am-poi am-poi-${p.category ?? "x"}`, "");
+      d.title = p.name;
+      d.onclick = (ev) => {
+        ev.stopPropagation();
+        useAppStore.getState().selectPlace(p);
+      };
+      return new maplibregl.Marker({ element: d }).setLngLat([p.lng, p.lat]).addTo(map);
+    });
+  }, [results, panel]);
+
+  // ---- user location ----
+  const userMarker = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!userLocation) {
+      userMarker.current?.remove();
+      userMarker.current = null;
+      return;
+    }
+    if (!userMarker.current) {
+      userMarker.current = new maplibregl.Marker({ element: el("am-me", '<i class="am-me-cone"></i><i class="am-me-dot"></i>') })
+        .setLngLat([userLocation.lng, userLocation.lat])
+        .addTo(map);
+    } else {
+      userMarker.current.setLngLat([userLocation.lng, userLocation.lat]);
+    }
+    const cone = userMarker.current.getElement().querySelector<HTMLElement>(".am-me-cone");
+    if (cone) {
+      cone.style.display = userLocation.heading === null ? "none" : "block";
+      cone.style.transform = `rotate(${userLocation.heading ?? 0}deg)`;
+    }
+    if (styleReady.current) {
+      ensureOverlayLayers(map, dark);
+      const acc = Math.min(userLocation.accuracy, 2000);
+      (map.getSource("am-accuracy") as GeoJSONSource).setData(
+        circle([userLocation.lng, userLocation.lat], acc / 1000, { steps: 48 }),
+      );
+    }
+  }, [userLocation, styleTick, dark]);
+
+  // MapLibre sets position:relative on its container, so it lives inside an absolute wrapper.
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" aria-label="map" role="application" />
+    </div>
+  );
+}
+
+/** Map click: pick a point (directions) or inspect a place (explore). */
+async function onMapClick(map: MLMap, e: MapMouseEvent) {
+  if (map.getLayer("am-route-alt") && map.queryRenderedFeatures(e.point, { layers: ["am-route-alt"] }).length) return;
+  const s = useAppStore.getState();
+  const { lng, lat } = e.lngLat;
+
+  // If the user clicked a labelled POI, use its name right away.
+  const labelled = map
+    .queryRenderedFeatures([
+      [e.point.x - 6, e.point.y - 6],
+      [e.point.x + 6, e.point.y + 6],
+    ])
+    .find((f) => f.layer.type === "symbol" && f.properties && (f.properties.name || f.properties["name:bn"]));
+  const props = labelled?.properties ?? {};
+  const poiName: string | undefined =
+    s.lang === "bn" ? props["name:bn"] ?? props.name : props["name:en"] ?? props["name:latin"] ?? props.name;
+
+  const quick: Place = {
+    id: `pin:${lat.toFixed(5)},${lng.toFixed(5)}`,
+    name: poiName ?? translate(s.lang, "droppedPin"),
+    lng,
+    lat,
+  };
+
+  if (s.panel === "directions") {
+    s.fillNextWaypoint(quick);
+    const idx = useAppStore.getState().waypoints.findIndex((w) => w?.id === quick.id);
+    if (!poiName) {
+      const p = await reverseGeocode(lng, lat, s.lang).catch(() => null);
+      if (p && idx >= 0 && useAppStore.getState().waypoints[idx]?.id === quick.id) {
+        useAppStore.getState().setWaypoint(idx, { ...p, lng, lat });
+      }
+    }
+    return;
+  }
+
+  s.selectPlace(quick);
+  const p = await reverseGeocode(lng, lat, s.lang).catch(() => null);
+  if (p && useAppStore.getState().selectedPlace?.id === quick.id) {
+    useAppStore.getState().selectPlace({
+      ...p,
+      id: quick.id,
+      name: poiName ?? (p.name || translate(s.lang, "droppedPin")),
+      address: poiName && p.name && p.name !== poiName ? [p.name, p.address].filter(Boolean).join(", ") : p.address,
+      lng,
+      lat,
+    });
+  }
+}

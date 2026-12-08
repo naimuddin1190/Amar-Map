@@ -1,0 +1,89 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { OSRM_BASE, upstreamJSON } from "@/lib/server/upstream";
+import type { LngLat, Route, RouteStep, TravelMode } from "@/lib/types";
+
+// The FOSSGIS server exposes one OSRM instance per profile. A self-hosted
+// setup can mirror these paths, or set OSRM_BASE_URL to a single server and
+// the "routed-*" prefix is still used.
+const PROFILE_PATH: Record<TravelMode, string> = {
+  car: "routed-car",
+  motorcycle: "routed-car", // No public motorcycle profile yet; car roads are the closest fit.
+  bike: "routed-bike",
+  walk: "routed-foot",
+};
+
+interface OsrmStep {
+  name: string;
+  ref?: string;
+  distance: number;
+  duration: number;
+  maneuver: { type: string; modifier?: string; exit?: number; location: LngLat };
+}
+interface OsrmRoute {
+  distance: number;
+  duration: number;
+  geometry: GeoJSON.LineString;
+  legs: { summary: string; steps: OsrmStep[] }[];
+}
+
+function isLngLat(v: unknown): v is LngLat {
+  return (
+    Array.isArray(v) &&
+    v.length === 2 &&
+    typeof v[0] === "number" &&
+    typeof v[1] === "number" &&
+    Math.abs(v[0]) <= 180 &&
+    Math.abs(v[1]) <= 90
+  );
+}
+
+export async function POST(req: NextRequest) {
+  let body: { coords?: unknown; mode?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "bad_json" }, { status: 400 });
+  }
+  const coords = Array.isArray(body.coords) ? body.coords : [];
+  const mode = (typeof body.mode === "string" && body.mode in PROFILE_PATH ? body.mode : "car") as TravelMode;
+  if (coords.length < 2 || coords.length > 10 || !coords.every(isLngLat)) {
+    return NextResponse.json({ error: "bad_coords" }, { status: 400 });
+  }
+
+  const path = coords.map(([x, y]) => `${x.toFixed(6)},${y.toFixed(6)}`).join(";");
+  const params = new URLSearchParams({
+    overview: "full",
+    geometries: "geojson",
+    steps: "true",
+    alternatives: coords.length === 2 ? "3" : "false",
+  });
+  const url = `${OSRM_BASE}/${PROFILE_PATH[mode]}/route/v1/driving/${path}?${params}`;
+
+  try {
+    const data = await upstreamJSON<{ code: string; routes?: OsrmRoute[] }>(url, { ttlMs: 5 * 60_000 });
+    if (data.code !== "Ok" || !data.routes?.length) {
+      return NextResponse.json({ routes: [], error: data.code }, { status: 404 });
+    }
+    const routes: Route[] = data.routes.map((r) => {
+      const steps: RouteStep[] = r.legs.flatMap((leg) =>
+        leg.steps
+          // OSRM may emit a separate "exit roundabout" step; the roundabout step already says which exit.
+          .filter((s) => s.maneuver.type !== "exit roundabout" && s.maneuver.type !== "exit rotary")
+          .map((s) => ({
+          type: s.maneuver.type,
+          modifier: s.maneuver.modifier,
+          exit: s.maneuver.exit,
+          location: s.maneuver.location,
+          road: s.name || s.ref || "",
+          distance: s.distance,
+          duration: s.duration,
+        })),
+      );
+      const summary = r.legs.map((l) => l.summary).filter(Boolean).join(", ");
+      return { distance: r.distance, duration: r.duration, geometry: r.geometry, steps, summary };
+    });
+    return NextResponse.json({ routes });
+  } catch {
+    return NextResponse.json({ routes: [], error: "routing_unavailable" }, { status: 502 });
+  }
+}

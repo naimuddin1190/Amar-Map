@@ -1,0 +1,47 @@
+"use client";
+
+import { useEffect } from "react";
+import { useAppStore } from "@/lib/store";
+import { useRouting } from "@/lib/hooks";
+import { useT } from "@/lib/i18n";
+import MapView from "./map/MapView";
+import MapControls from "./map/MapControls";
+import TopBar from "./TopBar";
+import SideRail from "./SideRail";
+import PanelHost from "./panels/PanelHost";
+import Toast from "./Toast";
+
+export default function AppShell() {
+  const theme = useAppStore((s) => s.theme);
+  const lang = useAppStore((s) => s.lang);
+  const t = useT();
+  useRouting();
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  return (
+    <main className="fixed inset-0 overflow-hidden bg-bg text-fg">
+      <MapView />
+      {/* soft vignette so floating UI reads well on any basemap */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-bg/80 to-transparent" />
+      <TopBar />
+      <SideRail />
+      <PanelHost />
+      <MapControls />
+      <Toast />
+      <footer className="pointer-events-none absolute bottom-0 left-0 right-0 hidden justify-between px-4 py-1.5 text-[11px] text-fg-3 md:flex">
+        <span className="pointer-events-auto">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="hover:text-fg">
+            {t("attribution")}
+          </a>
+        </span>
+        <span>AmarMap · MapLibre GL</span>
+      </footer>
+    </main>
+  );
+}

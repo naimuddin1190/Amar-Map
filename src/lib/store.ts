@@ -1,0 +1,188 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type {
+  Basemap,
+  Lang,
+  NearbyCategory,
+  PanelId,
+  Place,
+  Route,
+  ThemeMode,
+  TravelMode,
+} from "./types";
+
+export interface UserLocation {
+  lng: number;
+  lat: number;
+  accuracy: number;
+  heading: number | null;
+}
+
+interface AppState {
+  // preferences (persisted)
+  lang: Lang;
+  theme: ThemeMode;
+  basemap: Basemap;
+  buildings3d: boolean;
+  terrain: boolean;
+
+  // ui
+  panel: PanelId;
+  panelOpen: boolean;
+  toast: string | null;
+
+  // explore
+  selectedPlace: Place | null;
+  nearbyCategory: NearbyCategory | null;
+  results: Place[];
+
+  // directions
+  waypoints: (Place | null)[];
+  mode: TravelMode;
+  routes: Route[];
+  activeRoute: number;
+  routeStatus: "idle" | "loading" | "error";
+
+  // location
+  userLocation: UserLocation | null;
+  locating: boolean;
+
+  setLang: (l: Lang) => void;
+  setTheme: (t: ThemeMode) => void;
+  setBasemap: (b: Basemap) => void;
+  setBuildings3d: (v: boolean) => void;
+  setTerrain: (v: boolean) => void;
+  openPanel: (p: PanelId) => void;
+  setPanelOpen: (v: boolean) => void;
+  showToast: (msg: string) => void;
+  selectPlace: (p: Place | null) => void;
+  setNearby: (c: NearbyCategory | null, results: Place[]) => void;
+  setWaypoint: (i: number, p: Place | null) => void;
+  addWaypoint: () => void;
+  removeWaypoint: (i: number) => void;
+  swapEnds: () => void;
+  /** Fill the first empty waypoint (used by map clicks in directions mode). */
+  fillNextWaypoint: (p: Place) => void;
+  setMode: (m: TravelMode) => void;
+  setRoutes: (r: Route[]) => void;
+  setActiveRoute: (i: number) => void;
+  setRouteStatus: (s: AppState["routeStatus"]) => void;
+  directionsTo: (p: Place) => void;
+  directionsFrom: (p: Place) => void;
+  setUserLocation: (u: UserLocation | null) => void;
+  setLocating: (v: boolean) => void;
+}
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const useAppStore = create<AppState>()(
+  persist(
+    (set, get) => ({
+      lang: "bn",
+      theme: "dark",
+      basemap: "auto",
+      buildings3d: true,
+      terrain: false,
+
+      panel: "explore",
+      panelOpen: true,
+      toast: null,
+
+      selectedPlace: null,
+      nearbyCategory: null,
+      results: [],
+
+      waypoints: [null, null],
+      mode: "car",
+      routes: [],
+      activeRoute: 0,
+      routeStatus: "idle",
+
+      userLocation: null,
+      locating: false,
+
+      setLang: (lang) => set({ lang }),
+      setTheme: (theme) => set({ theme }),
+      setBasemap: (basemap) => set({ basemap }),
+      setBuildings3d: (buildings3d) => set({ buildings3d }),
+      setTerrain: (terrain) => set({ terrain }),
+      openPanel: (panel) => set({ panel, panelOpen: true }),
+      setPanelOpen: (panelOpen) => set({ panelOpen }),
+      showToast: (toast) => {
+        clearTimeout(toastTimer);
+        set({ toast });
+        toastTimer = setTimeout(() => set({ toast: null }), 2600);
+      },
+      selectPlace: (selectedPlace) =>
+        set(selectedPlace ? { selectedPlace, panel: get().panel === "layers" ? "explore" : get().panel, panelOpen: true } : { selectedPlace }),
+      setNearby: (nearbyCategory, results) => set({ nearbyCategory, results }),
+      setWaypoint: (i, p) =>
+        set((s) => {
+          const w = [...s.waypoints];
+          w[i] = p;
+          return { waypoints: w };
+        }),
+      addWaypoint: () =>
+        set((s) => {
+          if (s.waypoints.length >= 8) return s;
+          const w = [...s.waypoints];
+          w.splice(w.length - 1, 0, null); // insert before destination
+          return { waypoints: w };
+        }),
+      removeWaypoint: (i) =>
+        set((s) => {
+          if (s.waypoints.length <= 2) {
+            const w = [...s.waypoints];
+            w[i] = null;
+            return { waypoints: w };
+          }
+          return { waypoints: s.waypoints.filter((_, j) => j !== i) };
+        }),
+      swapEnds: () => set((s) => ({ waypoints: [...s.waypoints].reverse() })),
+      fillNextWaypoint: (p) =>
+        set((s) => {
+          const w = [...s.waypoints];
+          const i = w.findIndex((x) => x === null);
+          w[i === -1 ? w.length - 1 : i] = p;
+          return { waypoints: w };
+        }),
+      setMode: (mode) => set({ mode }),
+      setRoutes: (routes) => set({ routes, activeRoute: 0 }),
+      setActiveRoute: (activeRoute) => set({ activeRoute }),
+      setRouteStatus: (routeStatus) => set({ routeStatus }),
+      directionsTo: (p) =>
+        set((s) => {
+          const w = [...s.waypoints];
+          w[w.length - 1] = p;
+          if (!w[0] && s.userLocation) {
+            w[0] = myLocationPlace(s.userLocation);
+          }
+          return { waypoints: w, panel: "directions", panelOpen: true };
+        }),
+      directionsFrom: (p) =>
+        set((s) => {
+          const w = [...s.waypoints];
+          w[0] = p;
+          return { waypoints: w, panel: "directions", panelOpen: true };
+        }),
+      setUserLocation: (userLocation) => set({ userLocation }),
+      setLocating: (locating) => set({ locating }),
+    }),
+    {
+      name: "amarmap-prefs",
+      version: 1,
+      partialize: (s) => ({
+        lang: s.lang,
+        theme: s.theme,
+        basemap: s.basemap,
+        buildings3d: s.buildings3d,
+        terrain: s.terrain,
+        mode: s.mode,
+      }),
+    },
+  ),
+);
+
+export function myLocationPlace(u: { lng: number; lat: number }): Place {
+  return { id: "my-location", name: "", lng: u.lng, lat: u.lat, isMyLocation: true };
+}
