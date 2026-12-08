@@ -17,6 +17,9 @@ import type {
   TripRecord,
 } from "./types";
 
+/** Chase camera defaults: no extra zoom, low behind the car. */
+export const NAV_CAM = { dz: 0, pitch: 66 };
+
 export interface AppUser {
   uid: string;
   name: string | null;
@@ -123,7 +126,11 @@ interface AppState {
   goBackTo: (p: Place) => void;
   navFollow: boolean;
   voiceOn: boolean;
+  /** Re-centring also puts the chase camera's zoom and tilt back. */
   setNavFollow: (v: boolean) => void;
+  /** The driver's own zoom (added to the automatic one) and tilt for the chase camera. */
+  navCam: { dz: number; pitch: number };
+  setNavCam: (c: Partial<{ dz: number; pitch: number }>) => void;
   /** Phone bottom sheet pulled up to full height (map controls step aside). */
   sheetFull: boolean;
   /** Where the nav car is drawn: snapped onto the route when close to it. */
@@ -222,7 +229,9 @@ export const useAppStore = create<AppState>()(
       nav: { active: false, simulate: false },
       navFollow: true,
       voiceOn: true,
-      setNavFollow: (navFollow) => set({ navFollow }),
+      setNavFollow: (navFollow) => set(navFollow ? { navFollow, navCam: NAV_CAM } : { navFollow }),
+      navCam: NAV_CAM,
+      setNavCam: (c) => set((s) => ({ navCam: { ...s.navCam, ...c } })),
       sheetFull: false,
       navPose: null,
       setSheetFull: (sheetFull) => set({ sheetFull }),
@@ -250,6 +259,7 @@ export const useAppStore = create<AppState>()(
         set({
           nav: { active: true, simulate },
           navFollow: true,
+          navCam: NAV_CAM,
           panelOpen: false,
           arrival: null,
           navTrip: origin ? { origin: { ...origin }, startedAt: Date.now(), traveledM: 0 } : null,

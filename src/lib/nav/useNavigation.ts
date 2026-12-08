@@ -118,6 +118,10 @@ export function useNavigation() {
   }, [simSpeed]);
 
   const camTarget = useRef<{ center: [number, number]; bearing: number; pitch: number; zoom: number } | null>(null);
+  /** A finger, mouse or key is moving the map right now. */
+  const gesture = useRef(false);
+  /** The driver's zoom offset already inside camTarget. */
+  const appliedDz = useRef(0);
   const spoken = useRef(new Set<string>());
   const offCount = useRef(0);
   const rerouting = useRef(false);
@@ -195,20 +199,107 @@ export function useNavigation() {
     };
   }, [nav.active, prepared]);
 
-  // Stop following when the user pans the map themselves.
+  // The driver's own hands on the map, on any device (touch, mouse, trackpad, keys):
+  // - moving the map or turning it clearly: the camera stops following (Re-centre brings it back);
+  // - zooming or tilting: it keeps following at the new zoom and angle.
+  // While a gesture is under way the camera never pulls against it.
   useEffect(() => {
     const map = getMap();
     if (!map || !nav.active) return;
-    const off = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) setFollowing(false);
+    let startBearing: number | null = null;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const busy = (on: boolean) => {
+      clearTimeout(idle);
+      if (on) gesture.current = true;
+      else idle = setTimeout(() => (gesture.current = false), 700);
     };
-    map.on("dragstart", off);
-    map.on("zoomstart", off);
+    const user = (e: { originalEvent?: unknown }) => !!e.originalEvent;
+    const onDrag = (e: { originalEvent?: unknown }) => {
+      if (!user(e)) return;
+      busy(true);
+      setFollowing(false);
+    };
+    // Remember where a zoom, tilt or turn by hand began...
+    const onStart = (e: { originalEvent?: unknown }) => {
+      if (!user(e)) return;
+      busy(true);
+      startBearing ??= map.getBearing();
+    };
+    // ...and once the map comes to rest (end events of a wheel zoom carry no
+    // input event, so wait for the move to end), keep it as the chase camera.
+    const onRest = () => {
+      if (startBearing === null || fingers.size) return;
+      const turned = Math.abs(((map.getBearing() - startBearing + 540) % 360) - 180);
+      startBearing = null;
+      busy(false);
+      const s = useAppStore.getState();
+      if (!s.navFollow) return;
+      // A pinch always turns the map a little; only a real turn stops following.
+      if (turned > 20) {
+        setFollowing(false);
+        return;
+      }
+      const t = camTarget.current;
+      const base = t ? t.zoom - appliedDz.current : map.getZoom();
+      const dz = Math.max(-5, Math.min(2, map.getZoom() - base));
+      const pitch = Math.round(Math.max(0, Math.min(75, map.getPitch())));
+      // Keep the camera target in step, so nothing pulls the view back to the old zoom or tilt.
+      if (t) camTarget.current = { ...t, zoom: base + dz, pitch };
+      appliedDz.current = dz;
+      s.setNavCam({ dz, pitch });
+    };
+    const onDragEnd = (e: { originalEvent?: unknown }) => user(e) && busy(false);
+    // Any camera move cancels a gesture still being recognised, so hold the camera
+    // from the moment a finger or button goes down (or the wheel turns).
+    const box = map.getCanvasContainer();
+    const fingers: Set<number> = new Set();
+    const down = (e: PointerEvent) => {
+      fingers.add(e.pointerId);
+      busy(true);
+    };
+    const up = (e: PointerEvent) => {
+      if (!fingers.delete(e.pointerId)) return;
+      if (fingers.size) return;
+      busy(false);
+      if (startBearing !== null && !map.isMoving()) onRest();
+    };
+    const wheel = () => {
+      busy(true);
+      startBearing ??= map.getBearing();
+      busy(false);
+    };
+    box.addEventListener("pointerdown", down);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    box.addEventListener("wheel", wheel, { passive: true });
+    map.on("dragstart", onDrag);
+    map.on("dragend", onDragEnd);
+    for (const k of ["zoomstart", "pitchstart", "rotatestart"] as const) map.on(k, onStart);
+    map.on("moveend", onRest);
     return () => {
-      map.off("dragstart", off);
-      map.off("zoomstart", off);
+      clearTimeout(idle);
+      gesture.current = false;
+      box.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      box.removeEventListener("wheel", wheel);
+      map.off("dragstart", onDrag);
+      map.off("dragend", onDragEnd);
+      for (const k of ["zoomstart", "pitchstart", "rotatestart"] as const) map.off(k, onStart);
+      map.off("moveend", onRest);
     };
   }, [nav.active, setFollowing]);
+
+  // The zoom/tilt buttons (or a gesture) changed the chase camera: show it now.
+  const navCam = useAppStore((s) => s.navCam);
+  useEffect(() => {
+    const t = camTarget.current;
+    if (!nav.active || !following || !t || gesture.current) return;
+    const base = t.zoom - appliedDz.current;
+    appliedDz.current = navCam.dz;
+    camTarget.current = { ...t, zoom: base + navCam.dz, pitch: navCam.pitch };
+    getMap()?.easeTo({ ...camTarget.current, padding: chasePadding(), duration: 400 });
+  }, [navCam, nav.active, following]);
 
   // Keep the screen on while navigating (phones dim and lock otherwise).
   useEffect(() => {
@@ -242,7 +333,7 @@ export function useNavigation() {
     const id = setInterval(() => {
       const map = getMap();
       const t = camTarget.current;
-      if (!map || !t || map.isMoving()) return;
+      if (!map || !t || map.isMoving() || gesture.current) return;
       const p = map.project(t.center);
       const want = map.project(map.getCenter());
       const pad = chasePadding();
@@ -316,15 +407,17 @@ export function useNavigation() {
     useAppStore.setState({ navPose: { lng: pt[0], lat: pt[1], heading } });
 
     // Camera: look ahead along the route.
-    if (following) {
+    if (following && !gesture.current) {
       // Look the way the car faces, so it always points up the screen.
       const brg = arrived ? getMap()?.getBearing() ?? 0 : heading;
       // Chase camera: low and behind the car, looking down the road.
+      const cam = s.navCam;
+      appliedDz.current = cam.dz;
       camTarget.current = {
         center: pt,
         bearing: brg,
-        pitch: 66,
-        zoom: mode === "walk" ? 19.8 : distToStep < 150 ? 19.6 : 19.2,
+        pitch: cam.pitch,
+        zoom: (mode === "walk" ? 19.8 : distToStep < 150 ? 19.6 : 19.2) + cam.dz,
       };
       getMap()?.easeTo({
         ...camTarget.current,

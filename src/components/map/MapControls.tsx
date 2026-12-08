@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Compass, Loader2, LocateFixed, Maximize, Minus, Plus } from "lucide-react";
+import { Compass, Loader2, LocateFixed, Maximize, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
@@ -31,6 +31,11 @@ export default function MapControls() {
   const [bearing, setBearing] = useState(0);
   const sheetFull = useAppStore((s) => s.sheetFull);
   const watchingCard = useAppStore((s) => !!s.watchingId);
+  const bn = useAppStore((s) => s.lang === "bn");
+  const turn = (deg: number) => {
+    const map = getMap();
+    map?.easeTo({ bearing: map.getBearing() + deg, duration: 350 });
+  };
 
   useEffect(() => {
     const map = getMap();
@@ -61,6 +66,13 @@ export default function MapControls() {
         </Btn>
         <Btn onClick={() => getMap()?.zoomOut()} title={t("zoomOut")} aria-label={t("zoomOut")}>
           <Minus size={18} />
+        </Btn>
+        {/* Mouse users: turn the map without a right-button drag. */}
+        <Btn onClick={() => turn(-30)} title={bn ? "বাঁয়ে ঘোরান" : "Turn left"} aria-label={bn ? "বাঁয়ে ঘোরান" : "Turn left"}>
+          <RotateCcw size={17} />
+        </Btn>
+        <Btn onClick={() => turn(30)} title={bn ? "ডানে ঘোরান" : "Turn right"} aria-label={bn ? "ডানে ঘোরান" : "Turn right"}>
+          <RotateCw size={17} />
         </Btn>
       </div>
       <Btn

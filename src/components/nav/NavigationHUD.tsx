@@ -9,6 +9,7 @@ import { laneGuide } from "@/lib/nav/lanes";
 import { instructionFor, useNavigation } from "@/lib/nav/useNavigation";
 import { hasVoiceFor, speechSupported, stopSpeaking } from "@/lib/nav/voice";
 import { StepIcon } from "../panels/DirectionsPanel";
+import NavCamControls from "./NavCamControls";
 
 const noop = () => () => {};
 
@@ -50,6 +51,7 @@ export default function NavigationHUD() {
 
   return (
     <>
+      <NavCamControls />
       {/* next maneuver */}
       <div className="absolute inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-40 md:left-4 md:right-auto md:top-4 md:w-[420px]">
         <div className="overflow-hidden rounded-[22px] bg-gradient-to-br from-[#2f5ff0] to-[#5b4ff0] text-white shadow-[0_18px_40px_-14px_rgba(47,95,240,.75)] ring-1 ring-white/10">
