@@ -68,6 +68,9 @@ interface AppState {
   theme: ThemeMode;
   basemap: Basemap;
   buildings3d: boolean;
+  /** Building blocks on top of satellite photos (off: the photo already shows the roofs). */
+  satBuildings: boolean;
+  setSatBuildings: (v: boolean) => void;
   terrain: boolean;
   bdHighlight: boolean;
 
@@ -191,6 +194,8 @@ export const useAppStore = create<AppState>()(
       theme: "dark",
       basemap: "satellite",
       buildings3d: true,
+      satBuildings: false,
+      setSatBuildings: (satBuildings) => set({ satBuildings }),
       terrain: false,
       bdHighlight: true,
 
@@ -362,6 +367,7 @@ export const useAppStore = create<AppState>()(
         theme: s.theme,
         basemap: s.basemap,
         buildings3d: s.buildings3d,
+        satBuildings: s.satBuildings,
         terrain: s.terrain,
         bdHighlight: s.bdHighlight,
         mode: s.mode,

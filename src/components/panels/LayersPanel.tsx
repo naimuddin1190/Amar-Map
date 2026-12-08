@@ -38,6 +38,8 @@ export default function LayersPanel() {
   const setBuildings3d = useAppStore((s) => s.setBuildings3d);
   const terrain = useAppStore((s) => s.terrain);
   const setTerrain = useAppStore((s) => s.setTerrain);
+  const satBuildings = useAppStore((s) => s.satBuildings);
+  const setSatBuildings = useAppStore((s) => s.setSatBuildings);
   const setPanelOpen = useAppStore((s) => s.setPanelOpen);
   const bdHighlight = useAppStore((s) => s.bdHighlight);
   const setBdHighlight = useAppStore((s) => s.setBdHighlight);
@@ -95,6 +97,15 @@ export default function LayersPanel() {
           <span className="flex-1 text-sm font-medium">{t("buildings3d")}</span>
           <Toggle on={buildings3d} onChange={setBuildings3d} label={t("buildings3d")} />
         </label>
+        {basemap === "satellite" && buildings3d && (
+          <label className="-mt-1 ml-6 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
+            <span className="flex-1">
+              <span className="block text-sm font-medium">{t("satBuildings")}</span>
+              <span className="block text-[11px] text-fg-3">{t("satBuildingsHint")}</span>
+            </span>
+            <Toggle on={satBuildings} onChange={setSatBuildings} label={t("satBuildings")} />
+          </label>
+        )}
         <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
           <Mountain size={18} className="text-emerald-400" />
           <span className="flex-1">

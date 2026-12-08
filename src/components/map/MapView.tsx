@@ -217,6 +217,7 @@ export default function MapView() {
   const theme = useAppStore((s) => s.theme);
   const basemap = useAppStore((s) => s.basemap);
   const buildings3d = useAppStore((s) => s.buildings3d);
+  const satBuildings = useAppStore((s) => s.satBuildings);
   const terrain = useAppStore((s) => s.terrain);
   const routes = useAppStore((s) => s.routes);
   const activeRoute = useAppStore((s) => s.activeRoute);
@@ -348,13 +349,14 @@ export default function MapView() {
     const sat = isSatelliteStyle(currentStyle.current);
     if (sat) applySatellite(map);
     applyTerrain(map, terrain, dark);
-    applyBuildings3d(map, buildings3d, dark);
+    // On the satellite photo the roofs are already there: blocks only if asked for.
+    applyBuildings3d(map, buildings3d && (!sat || satBuildings), dark);
     if (sat) tintBuildingsForSatellite(map);
     const nav = isNavStyle(currentStyle.current);
     if (nav) applyNavTheme(map);
     addFlyovers(map, nav ? "nav" : sat ? "satellite" : dark ? "dark" : "light");
     ensureOverlayLayers(map, dark);
-  }, [styleTick, buildings3d, terrain, dark]);
+  }, [styleTick, buildings3d, satBuildings, terrain, dark]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -153,12 +153,32 @@ const BUILDING_COLOR_NAV: ExpressionSpecification = [
 export function setBuildingsNavMode(map: MLMap, nav: boolean, dark: boolean) {
   if (!map.getLayer("am-buildings-3d")) return;
   map.setPaintProperty("am-buildings-3d", "fill-extrusion-height", nav ? BUILDING_HEIGHT_NAV : BUILDING_HEIGHT);
-  const idle = map.getSource("am-sat") ? 0.55 : dark ? 0.9 : 0.85;
+  const idle = map.getSource("am-sat") ? 0.55 : dark ? 0.94 : 0.96;
   map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.92 : idle);
   if (nav) {
     map.setPaintProperty("am-buildings-3d", "fill-extrusion-color", BUILDING_COLOR_NAV);
     map.setLayoutProperty("am-buildings-3d", "visibility", "visible");
   }
+}
+
+/**
+ * Building colour by height (taller is deeper), with a slight shade change from
+ * one building to the next so rows of same-height blocks don't melt together.
+ */
+function buildingColor(dark: boolean): ExpressionSpecification {
+  const h: ExpressionSpecification = ["coalesce", ["get", "render_height"], 8];
+  const ramp: ExpressionSpecification = dark
+    ? ["interpolate", ["linear"], h, 0, "#1f2b47", 15, "#26365a", 40, "#2f4470", 90, "#3a5590", 200, "#4a6ab0"]
+    : ["interpolate", ["linear"], h, 0, "#f3f1ec", 15, "#e9e6df", 40, "#dfe3ea", 90, "#cbd5e6", 200, "#b3c3df"];
+  const alt: ExpressionSpecification = dark
+    ? ["interpolate", ["linear"], h, 0, "#243151", 15, "#2b3c63", 40, "#34497a", 90, "#3f5b98", 200, "#4f70b8"]
+    : ["interpolate", ["linear"], h, 0, "#ece9e2", 15, "#e2ded6", 40, "#d6dce6", 90, "#c2cde2", 200, "#aabbd9"];
+  return ["case", ["==", ["%", ["to-number", ["id"], 0], 3], 0], alt, ramp];
+}
+
+/** Sunlight from the south-east, a little low, so walls get clear light and shade. */
+function setBuildingLight(map: MLMap, dark: boolean) {
+  map.setLight({ anchor: "viewport", color: "#ffffff", intensity: dark ? 0.55 : 0.6, position: [1.3, 135, 45] });
 }
 
 /** Our own extruded buildings, tinted to fit the theme. */
@@ -179,18 +199,18 @@ export function applyBuildings3d(map: MLMap, on: boolean, dark: boolean) {
         "source-layer": "building",
         minzoom: 13,
         paint: {
-          "fill-extrusion-color": dark
-            ? ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#1c2a44", 60, "#2b4470", 150, "#3b5d96"]
-            : ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#e6e9ef", 60, "#cdd5e3", 150, "#b4c2da"],
+          "fill-extrusion-color": buildingColor(dark),
           "fill-extrusion-height": BUILDING_HEIGHT,
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-          "fill-extrusion-opacity": dark ? 0.9 : 0.85,
+          "fill-extrusion-opacity": dark ? 0.94 : 0.96,
+          "fill-extrusion-vertical-gradient": true,
         },
       },
       firstSymbolLayer(map),
     );
   }
   map.setLayoutProperty("am-buildings-3d", "visibility", on ? "visible" : "none");
+  if (on) setBuildingLight(map, dark);
 }
 
 /**
