@@ -1,5 +1,6 @@
 import type { Map as MLMap, ExpressionSpecification } from "maplibre-gl";
 import type { Basemap, Lang, ThemeMode } from "@/lib/types";
+import { NAV_MARK } from "./navStyle";
 
 const OFM = "https://tiles.openfreemap.org/styles";
 
@@ -7,7 +8,9 @@ const OFM = "https://tiles.openfreemap.org/styles";
  *  (it is never sent to the server) so switching to and from it reloads the style. */
 const SAT_MARK = "#satellite";
 
-export function styleUrl(basemap: Basemap, theme: ThemeMode): string {
+export function styleUrl(basemap: Basemap, theme: ThemeMode, nav = false): string {
+  // Driving always uses the navy navigation look, whatever the chosen map.
+  if (nav) return `${OFM}/dark${NAV_MARK}`;
   const b = basemap === "auto" ? (theme === "dark" ? "dark" : "streets") : basemap;
   switch (b) {
     case "satellite":
@@ -131,13 +134,29 @@ function firstSymbolLayer(map: MLMap): string | undefined {
 
 const BUILDING_HEIGHT: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 8]];
 /** While driving, buildings shrink to low blocks so they never hide the route or the car. */
-const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 5, ["*", 0.15, ["coalesce", ["get", "render_height"], 8]]];
+const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 14, ["*", 0.45, ["coalesce", ["get", "render_height"], 9]]];
+const BUILDING_COLOR_NAV: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["coalesce", ["get", "render_height"], 9],
+  0,
+  "#36426d",
+  30,
+  "#414f82",
+  80,
+  "#4b5b94",
+];
 
+/** While driving, buildings become low muted-blue blocks that never hide the route or the car. */
 export function setBuildingsNavMode(map: MLMap, nav: boolean, dark: boolean) {
   if (!map.getLayer("am-buildings-3d")) return;
   map.setPaintProperty("am-buildings-3d", "fill-extrusion-height", nav ? BUILDING_HEIGHT_NAV : BUILDING_HEIGHT);
   const idle = map.getSource("am-sat") ? 0.55 : dark ? 0.9 : 0.85;
-  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.8 : idle);
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 1 : idle);
+  if (nav) {
+    map.setPaintProperty("am-buildings-3d", "fill-extrusion-color", BUILDING_COLOR_NAV);
+    map.setLayoutProperty("am-buildings-3d", "visibility", "visible");
+  }
 }
 
 /** Our own extruded buildings, tinted to fit the theme. */

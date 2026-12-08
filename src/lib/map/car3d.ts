@@ -12,7 +12,7 @@ import type { TravelMode } from "@/lib/types";
  */
 /** How big each one looks on screen (CSS px for its length) and its real length. */
 const SIZE: Record<TravelMode, { px: number; m: number }> = {
-  car: { px: 84, m: 4.5 },
+  car: { px: 100, m: 4.5 },
   motorcycle: { px: 70, m: 2.1 },
   bike: { px: 64, m: 1.8 },
   walk: { px: 60, m: 1.75 }, // a person is measured by height
@@ -22,8 +22,9 @@ const CAR_LENGTH_M = SIZE.car.m;
 function buildCar(): THREE.Group {
   const car = new THREE.Group();
 
-  const paint = new THREE.MeshStandardMaterial({ color: 0x1d5bff, metalness: 0.3, roughness: 0.3 });
-  const pearl = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.2, roughness: 0.3 });
+  // Glossy pearl-white body with a dark glasshouse, like the cars in car-nav apps.
+  const paint = new THREE.MeshStandardMaterial({ color: 0xf4f7fb, metalness: 0.25, roughness: 0.22 });
+  const pearl = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.2 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.3, roughness: 0.55 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x0a1226, metalness: 0.4, roughness: 0.12 });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.9 });

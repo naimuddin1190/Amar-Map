@@ -290,3 +290,22 @@ html[lang="bn"] body {
   to { scale: 1.5; opacity: 0; }
 }
 .am-friend.ended::after { display: none; }
+
+/* Direction letters around the car while navigating (upright, like a car-nav compass) */
+.am-compass {
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font: 700 14px/1 var(--font-sans, system-ui), "Noto Sans Bengali", sans-serif;
+  color: #1e293b;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(2, 6, 23, 0.35);
+  pointer-events: none;
+}
+.am-compass-n {
+  color: #fff;
+  background: #ef4444;
+}

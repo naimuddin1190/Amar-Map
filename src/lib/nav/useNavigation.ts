@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { along, bearing, length, nearestPointOnLine } from "@turf/turf";
+import { along, bbox, bearing, distance, length, lineSliceAlong, nearestPointOnLine, pointToLineDistance } from "@turf/turf";
 import { myLocationPlace, useAppStore } from "@/lib/store";
 import { getMap } from "@/lib/map/instance";
-import { navGradient } from "@/lib/map/styles";
+import { navRibbonGradient, navRibbonMask, setRouteAhead, setSignals, setTurnArrow } from "@/lib/map/navStyle";
 import { locateMe } from "@/lib/hooks";
 import { translate } from "@/lib/i18n";
 import { describeStep } from "@/lib/i18n/maneuver";
@@ -60,6 +60,37 @@ const CUES: Record<TravelMode, [number, number, number]> = {
   walk: [120, 40, 12],
 };
 
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+/** The stretch of route around the next maneuver, as a line plus an arrowhead point. */
+function turnArrow(p: Prepared, stepIndex: number, doneKm: number, distToStep: number): GeoJSON.FeatureCollection {
+  const step = p.route.steps[stepIndex];
+  // Only real turns get the arrow, not "keep straight on a road with a new name".
+  const turning =
+    !!step &&
+    !["arrive", "depart", "new name", "continue", "notification"].includes(step.type) &&
+    !(step.modifier === "straight" && step.type !== "roundabout" && step.type !== "rotary");
+  if (!turning || distToStep > 260) return EMPTY_FC;
+  const at = p.stepKm[stepIndex];
+  const from = Math.max(doneKm, at - 0.035);
+  const to = Math.min(p.totalKm, at + 0.028);
+  if (to - from < 0.01) return EMPTY_FC;
+  const seg = lineSliceAlong(p.line, from, to);
+  const c = seg.geometry.coordinates;
+  if (c.length < 2) return EMPTY_FC;
+  const tip = c[c.length - 1];
+  const back = along(p.line, Math.max(from, to - 0.004)).geometry.coordinates;
+  // The line stops a little short so the arrowhead sits on its end.
+  const body = lineSliceAlong(p.line, from, Math.max(from + 0.005, to - 0.006));
+  return {
+    type: "FeatureCollection",
+    features: [
+      { type: "Feature", properties: {}, geometry: body.geometry },
+      { type: "Feature", properties: { bearing: bearing(back, tip) }, geometry: { type: "Point", coordinates: tip } },
+    ],
+  };
+}
+
 export function instructionFor(lang: Lang, p: Prepared, i: number): string {
   const step: RouteStep | undefined = p.route.steps[i];
   if (!step) return translate(lang, "m_arrive");
@@ -67,7 +98,8 @@ export function instructionFor(lang: Lang, p: Prepared, i: number): string {
   return describeStep(lang, step, i, p.route.steps, stop >= 0 ? stop + 1 : undefined);
 }
 
-const chasePadding = () => ({ top: window.innerHeight * 0.42, bottom: 0, left: 0, right: 0 });
+// Car in the lower part of the screen, road ahead filling the rest.
+const chasePadding = () => ({ top: window.innerHeight * 0.5, bottom: 0, left: 0, right: 0 });
 
 export function useNavigation() {
   const nav = useAppStore((s) => s.nav);
@@ -131,6 +163,36 @@ export function useNavigation() {
     };
     // A reroute or route switch during a demo restarts it; that's fine.
   }, [nav.active, nav.simulate, prepared, mode]);
+
+  // Traffic lights along the route (from OSM), shown in the navigation view.
+  useEffect(() => {
+    if (!nav.active || !prepared) return;
+    const [w, so, e, n] = bbox(prepared.line);
+    if ((n - so) * (e - w) > 0.25) return;
+    const ctrl = new AbortController();
+    const q = new URLSearchParams({ s: String(so), w: String(w), n: String(n), e: String(e) });
+    // Public OSM servers are often busy: try again once after a short wait.
+    const get = (): Promise<{ points?: [number, number][] }> =>
+      fetch(`/api/signals?${q}`, { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+    get()
+      .catch((e) => (ctrl.signal.aborted ? Promise.reject(e) : new Promise((ok) => setTimeout(ok, 5000)).then(get)))
+      .then((d: { points?: [number, number][] }) => {
+        // Big junctions have a light on every arm: keep one per junction on our way.
+        const kept: [number, number][] = [];
+        for (const p of d.points ?? []) {
+          if (pointToLineDistance(p, prepared.line, { units: "meters" }) > 45) continue;
+          if (kept.some((k) => distance(k, p, { units: "meters" }) < 60)) continue;
+          kept.push(p);
+          if (kept.length >= 300) break;
+        }
+        setSignals(getMap(), kept);
+      })
+      .catch(() => {});
+    return () => {
+      ctrl.abort();
+      setSignals(getMap(), []);
+    };
+  }, [nav.active, prepared]);
 
   // Stop following when the user pans the map themselves.
   useEffect(() => {
@@ -263,8 +325,8 @@ export function useNavigation() {
       camTarget.current = {
         center: pt,
         bearing: brg,
-        pitch: 68,
-        zoom: mode === "walk" ? 19.2 : distToStep < 150 ? 19 : 18.6,
+        pitch: 66,
+        zoom: mode === "walk" ? 19.8 : distToStep < 150 ? 19.6 : 19.2,
       };
       getMap()?.easeTo({
         ...camTarget.current,
@@ -276,7 +338,17 @@ export function useNavigation() {
     // Grey out the part of the route already driven.
     const map = getMap();
     if (map?.getLayer("am-route-line")) {
-      map.setPaintProperty("am-route-line", "line-gradient", navGradient(doneKm / prepared.totalKm));
+      const done = doneKm / prepared.totalKm;
+      map.setPaintProperty("am-route-line", "line-gradient", navRibbonGradient(done, prepared.totalKm));
+      // Nothing of the route stays behind the car, as in car-nav apps.
+      map.setPaintProperty("am-route-casing", "line-gradient", navRibbonMask(done, "rgba(219,234,254,0.9)"));
+      map.setPaintProperty("am-route-glow", "line-gradient", navRibbonMask(done, "#38bdf8"));
+    }
+    // A big white arrow over the next turn, once it is close.
+    if (map) {
+      setTurnArrow(map, turnArrow(prepared, stepIndex, doneKm, distToStep));
+      // Chevrons only on the road still ahead.
+      setRouteAhead(map, doneKm < prepared.totalKm - 0.005 ? lineSliceAlong(prepared.line, doneKm, prepared.totalKm) : null);
     }
 
     // Voice

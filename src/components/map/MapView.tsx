@@ -27,6 +27,7 @@ import {
   tintBuildingsForSatellite,
   styleUrl,
 } from "@/lib/map/styles";
+import { applyNavTheme, ensureAheadChevrons, ensureTurnArrow, isNavStyle } from "@/lib/map/navStyle";
 import { BD_BOUNDS, DHAKA, reverseGeocode } from "@/lib/geo/client";
 import { formatDuration, translate } from "@/lib/i18n";
 import type { LngLat, Place } from "@/lib/types";
@@ -227,8 +228,8 @@ export default function MapView() {
   const navigating = useAppStore((s) => s.nav.active);
   const travelMode = useAppStore((s) => s.mode);
 
-  const dark = isDarkStyle(basemap, theme);
-  const url = styleUrl(basemap, theme);
+  const dark = navigating || isDarkStyle(basemap, theme);
+  const url = styleUrl(basemap, theme, navigating);
 
   // ---- create the map once ----
   useEffect(() => {
@@ -345,6 +346,7 @@ export default function MapView() {
     applyTerrain(map, terrain, dark);
     applyBuildings3d(map, buildings3d, dark);
     if (sat) tintBuildingsForSatellite(map);
+    if (isNavStyle(currentStyle.current)) applyNavTheme(map);
     ensureOverlayLayers(map, dark);
   }, [styleTick, buildings3d, terrain, dark]);
 
@@ -371,14 +373,16 @@ export default function MapView() {
     const fc: GeoJSON.FeatureCollection = {
       type: "FeatureCollection",
       // Draw alternatives first so the active one sits on top.
+      // While driving only the chosen route is drawn, without time bubbles.
       features: routes
         .map((r, i) => ({ type: "Feature" as const, geometry: r.geometry, properties: { i, active: i === activeRoute } }))
+        .filter((f) => !navigating || f.properties.active)
         .sort((a, b) => Number(a.properties.active) - Number(b.properties.active)),
     };
     (map.getSource("am-routes") as GeoJSONSource).setData(fc);
 
     routeBubbles.current.forEach((m) => m.remove());
-    routeBubbles.current = routes.map((r, i) => {
+    routeBubbles.current = (navigating ? [] : routes).map((r, i) => {
       const feat = { type: "Feature" as const, geometry: r.geometry, properties: {} };
       // Spread labels along each route so they don't sit on top of each other.
       const pt = along(feat, length(feat) * ([0.5, 0.28, 0.72, 0.4][i] ?? 0.5));
@@ -394,7 +398,7 @@ export default function MapView() {
         .setLngLat(pt.geometry.coordinates as [number, number])
         .addTo(map);
     });
-  }, [routes, activeRoute, styleTick, dark, lang]);
+  }, [routes, activeRoute, styleTick, dark, lang, navigating]);
 
   // Fit the camera to a fresh set of routes.
   useEffect(() => {
@@ -583,38 +587,75 @@ export default function MapView() {
   // ---- 3D car, compass ring and route arrows while navigating ----
   const carLayer = useRef<CarLayer | null>(null);
   const ring = useRef<maplibregl.Marker | null>(null);
+  const letters = useRef<maplibregl.Marker[]>([]);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !styleReady.current) return;
-    ensureOverlayLayers(map, dark);
-    // Buildings step back while driving so the route stays the hero.
-    setBuildingsNavMode(map, navigating, dark);
-    if (navigating) {
-      carLayer.current ??= createCarLayer(
-        "am-car",
-        (lng, lat) => ring.current?.setLngLat([lng, lat]),
-        useAppStore.getState().mode,
-      );
-      if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
-      map.setLayoutProperty("am-route-arrows", "visibility", "visible");
-      if (!ring.current) {
-        ring.current = new maplibregl.Marker({
-          element: el("am-ring", compassRingSvg()),
-          pitchAlignment: "map",
-          rotationAlignment: "map",
-        })
-          .setLngLat(map.getCenter())
-          .addTo(map);
+    if (!navigating) {
+      // Drop the car and ring even while the normal map style is still loading back.
+      if (map && styleReady.current) {
+        if (map.getLayer("am-car")) map.removeLayer("am-car");
+        if (map.getLayer("am-route-arrows")) map.setLayoutProperty("am-route-arrows", "visibility", "none");
+        if (map.getLayer("am-route-line")) map.setPaintProperty("am-route-line", "line-gradient", ROUTE_GRADIENT);
+        setBuildingsNavMode(map, false, dark);
       }
-    } else {
-      if (map.getLayer("am-car")) map.removeLayer("am-car");
       carLayer.current = null;
       ring.current?.remove();
       ring.current = null;
-      map.setLayoutProperty("am-route-arrows", "visibility", "none");
-      map.setPaintProperty("am-route-line", "line-gradient", ROUTE_GRADIENT);
+      letters.current.forEach((m) => m.remove());
+      letters.current = [];
+      return;
     }
-  }, [navigating, styleTick, dark]);
+    if (!map || !styleReady.current) return;
+    ensureOverlayLayers(map, dark);
+    setBuildingsNavMode(map, true, dark);
+    // Route ribbon: light edges and a soft cyan glow, like a lit lane.
+    map.setPaintProperty("am-route-casing", "line-color", "#dbeafe");
+    map.setPaintProperty("am-route-casing", "line-opacity", 0.9);
+    map.setPaintProperty("am-route-glow", "line-color", "#38bdf8");
+    // About one lane wide, at the close-up driving zoom.
+    const lane = (k: number): maplibregl.ExpressionSpecification => ["interpolate", ["exponential", 2], ["zoom"], 14, 3 * k, 19.5, 30 * k, 21, 85 * k];
+    map.setPaintProperty("am-route-line", "line-width", lane(1));
+    map.setPaintProperty("am-route-casing", "line-width", lane(1.25));
+    map.setPaintProperty("am-route-glow", "line-width", lane(2));
+    ensureAheadChevrons(map);
+    ensureTurnArrow(map);
+    for (const id of ["am-ahead-arrows", "am-turn-casing", "am-turn-line", "am-turn-head"]) map.moveLayer(id);
+    carLayer.current ??= createCarLayer(
+      "am-car",
+      (lng, lat) => {
+        ring.current?.setLngLat([lng, lat]);
+        placeCompassLetters(map, letters.current, lng, lat);
+      },
+      useAppStore.getState().mode,
+    );
+    if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
+    else map.moveLayer("am-car");
+    // The route's own chevrons stay off; am-ahead-arrows draws them only ahead of the car.
+    map.setLayoutProperty("am-route-arrows", "visibility", "none");
+    if (!ring.current) {
+      ring.current = new maplibregl.Marker({
+        element: el("am-ring", compassRingSvg()),
+        pitchAlignment: "map",
+        rotationAlignment: "map",
+      })
+        .setLngLat(map.getCenter())
+        .addTo(map);
+    }
+    if (!letters.current.length) {
+      const names = lang === "bn" ? ["উ", "পূ", "দ", "প"] : ["N", "E", "S", "W"];
+      letters.current = names.map((n, i) =>
+        new maplibregl.Marker({ element: el(i === 0 ? "am-compass am-compass-n" : "am-compass", n) })
+          .setLngLat(map.getCenter())
+          .addTo(map),
+      );
+    }
+  }, [navigating, styleTick, dark, lang]);
+
+  // Compass letters follow the language.
+  useEffect(() => {
+    letters.current.forEach((m) => m.remove());
+    letters.current = [];
+  }, [lang]);
 
   // Car, motorbike, bicycle or a walker, matching the travel mode.
   useEffect(() => {
@@ -638,12 +679,25 @@ export default function MapView() {
   );
 }
 
+/** Puts the four direction letters around the car, upright, just outside the ring. */
+function placeCompassLetters(map: MLMap, marks: maplibregl.Marker[], lng: number, lat: number) {
+  if (marks.length !== 4) return;
+  const mpp = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+  const r = 94 * mpp; // metres: on the ring (radius 54 of 132 in a 230 px marker)
+  const dLat = r / 111320;
+  const dLng = r / (111320 * Math.cos((lat * Math.PI) / 180));
+  marks[0].setLngLat([lng, lat + dLat]);
+  marks[1].setLngLat([lng + dLng, lat]);
+  marks[2].setLngLat([lng, lat - dLat]);
+  marks[3].setLngLat([lng - dLng, lat]);
+}
+
 /** Soft halo under the car; lies flat on the map. */
 function compassRingSvg() {
-  return `<svg width="190" height="190" viewBox="0 0 132 132">
-<defs><radialGradient id="amh" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#4c82ff" stop-opacity=".38"/><stop offset=".7" stop-color="#4c82ff" stop-opacity=".12"/><stop offset="1" stop-color="#4c82ff" stop-opacity="0"/></radialGradient></defs>
+  return `<svg width="230" height="230" viewBox="0 0 132 132">
+<defs><radialGradient id="amh" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7dd3fc" stop-opacity=".22"/><stop offset=".55" stop-color="#7dd3fc" stop-opacity=".06"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient></defs>
 <circle cx="66" cy="66" r="64" fill="url(#amh)"/>
-<circle cx="66" cy="66" r="46" fill="none" stroke="rgba(76,130,255,.55)" stroke-width="2"/>
+<circle cx="66" cy="66" r="54" fill="none" stroke="rgba(226,232,240,.75)" stroke-width="1.1"/>
 </svg>`;
 }
 
