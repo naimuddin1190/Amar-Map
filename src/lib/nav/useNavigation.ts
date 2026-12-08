@@ -1,0 +1,234 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { along, bearing, length, nearestPointOnLine } from "@turf/turf";
+import { myLocationPlace, useAppStore } from "@/lib/store";
+import { getMap } from "@/lib/map/instance";
+import { locateMe } from "@/lib/hooks";
+import { translate } from "@/lib/i18n";
+import { describeStep } from "@/lib/i18n/maneuver";
+import type { Lang, Place, Route, RouteStep, TravelMode } from "@/lib/types";
+import { speak, spokenDistance, spokenLang, stopSpeaking } from "./voice";
+
+export interface NavProgress {
+  stepIndex: number; // upcoming maneuver
+  distToStep: number; // metres
+  remainingM: number;
+  remainingS: number;
+  etaMs: number;
+  offRoute: boolean;
+  arrived: boolean;
+}
+
+interface Prepared {
+  route: Route;
+  line: GeoJSON.Feature<GeoJSON.LineString>;
+  totalKm: number;
+  stepKm: number[]; // where each step's maneuver sits along the line
+  arriveIdx: number[]; // step indexes of intermediate "arrive" steps
+}
+
+function prepare(route: Route): Prepared {
+  const line: GeoJSON.Feature<GeoJSON.LineString> = { type: "Feature", properties: {}, geometry: route.geometry };
+  const totalKm = length(line);
+  // OSRM step distances add up to the route length, so cumulative sums give
+  // each maneuver's position without re-projecting points.
+  let acc = 0;
+  const stepKm = route.steps.map((s) => {
+    const at = acc;
+    acc += s.distance / 1000;
+    return Math.min(at, totalKm);
+  });
+  const arriveIdx = route.steps
+    .map((s, i) => (s.type === "arrive" && i !== route.steps.length - 1 ? i : -1))
+    .filter((i) => i >= 0);
+  return { route, line, totalKm, stepKm, arriveIdx };
+}
+
+const SIM_SPEED_KMH: Record<TravelMode, number> = { car: 32, motorcycle: 30, bike: 14, walk: 5 };
+// Announce distances, per mode: [far, near, now] in metres.
+const CUES: Record<TravelMode, [number, number, number]> = {
+  car: [600, 180, 35],
+  motorcycle: [500, 150, 30],
+  bike: [250, 80, 20],
+  walk: [120, 40, 12],
+};
+
+export function instructionFor(lang: Lang, p: Prepared, i: number): string {
+  const step: RouteStep | undefined = p.route.steps[i];
+  if (!step) return translate(lang, "m_arrive");
+  const stop = p.arriveIdx.indexOf(i);
+  return describeStep(lang, step, i, p.route.steps, stop >= 0 ? stop + 1 : undefined);
+}
+
+export function useNavigation() {
+  const nav = useAppStore((s) => s.nav);
+  const route = useAppStore((s) => s.routes[s.activeRoute]);
+  const mode = useAppStore((s) => s.mode);
+  const userLocation = useAppStore((s) => s.userLocation);
+  const prepared = useMemo(() => (route ? prepare(route) : null), [route]);
+
+  const following = useAppStore((s) => s.navFollow);
+  const setFollowing = useAppStore((s) => s.setNavFollow);
+  const [simSpeed, setSimSpeed] = useState(4);
+  const simSpeedRef = useRef(simSpeed);
+  useEffect(() => {
+    simSpeedRef.current = simSpeed;
+  }, [simSpeed]);
+
+  const spoken = useRef(new Set<string>());
+  const offCount = useRef(0);
+  const rerouting = useRef(false);
+
+  // ---- position source: simulation or real GPS ----
+  useEffect(() => {
+    if (!nav.active || !prepared) return;
+    spoken.current.clear();
+    offCount.current = 0;
+    rerouting.current = false;
+
+    if (!nav.simulate) {
+      locateMe({ fly: false }).then((u) => {
+        if (!u) {
+          const s = useAppStore.getState();
+          s.showToast(translate(s.lang, "needLocation"));
+          s.stopNav();
+        }
+      });
+      return;
+    }
+
+    let km = 0;
+    let last = performance.now();
+    const tick = () => {
+      const now = performance.now();
+      const dt = (now - last) / 3_600_000; // hours
+      last = now;
+      km = Math.min(prepared.totalKm, km + SIM_SPEED_KMH[mode] * simSpeedRef.current * dt);
+      const here = along(prepared.line, km).geometry.coordinates;
+      const ahead = along(prepared.line, Math.min(prepared.totalKm, km + 0.02)).geometry.coordinates;
+      useAppStore.getState().setUserLocation({
+        lng: here[0],
+        lat: here[1],
+        accuracy: 5,
+        heading: km < prepared.totalKm ? bearing(here, ahead) : null,
+        time: Date.now(),
+      });
+    };
+    const id = setInterval(tick, 250);
+    return () => {
+      clearInterval(id);
+      useAppStore.getState().setUserLocation(null);
+    };
+    // A reroute or route switch during a demo restarts it; that's fine.
+  }, [nav.active, nav.simulate, prepared, mode]);
+
+  // Stop following when the user pans the map themselves.
+  useEffect(() => {
+    const map = getMap();
+    if (!map || !nav.active) return;
+    const off = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) setFollowing(false);
+    };
+    map.on("dragstart", off);
+    return () => {
+      map.off("dragstart", off);
+    };
+  }, [nav.active, setFollowing]);
+
+  useEffect(() => {
+    if (!nav.active) stopSpeaking();
+  }, [nav.active]);
+
+  const progress = useMemo<(NavProgress & { doneKm: number }) | null>(() => {
+    if (!nav.active || !prepared || !userLocation) return null;
+    const pt: [number, number] = [userLocation.lng, userLocation.lat];
+    const snap = nearestPointOnLine(prepared.line, pt);
+    const doneKm = snap.properties.lineDistance ?? 0;
+    const offM = (snap.properties.pointDistance ?? 0) * 1000;
+    let stepIndex = prepared.stepKm.findIndex((k) => k > doneKm + 0.008);
+    if (stepIndex === -1) stepIndex = prepared.route.steps.length - 1;
+    const remainingM = Math.max(0, (prepared.totalKm - doneKm) * 1000);
+    return {
+      doneKm,
+      stepIndex,
+      distToStep: Math.max(0, (prepared.stepKm[stepIndex] - doneKm) * 1000),
+      remainingM,
+      remainingS: prepared.route.duration * (remainingM / 1000 / prepared.totalKm || 0),
+      etaMs: userLocation.time + prepared.route.duration * (remainingM / 1000 / prepared.totalKm || 0) * 1000,
+      arrived: remainingM < 25,
+      // Off-route needs a decent GPS fix that is clearly away from the line.
+      offRoute: !nav.simulate && offM > Math.max(45, userLocation.accuracy) && userLocation.accuracy < 60,
+    };
+  }, [nav.active, nav.simulate, prepared, userLocation]);
+
+  // ---- camera, voice, reroute on every position update ----
+  useEffect(() => {
+    if (!progress || !prepared || !userLocation) return;
+    const s = useAppStore.getState();
+    const pt: [number, number] = [userLocation.lng, userLocation.lat];
+    const { doneKm, stepIndex, distToStep, arrived, offRoute } = progress;
+    offCount.current = offRoute ? offCount.current + 1 : 0;
+
+    // Camera: look ahead along the route.
+    if (following) {
+      const aheadKm = Math.min(prepared.totalKm, doneKm + 0.04);
+      const a = along(prepared.line, doneKm).geometry.coordinates;
+      const b = along(prepared.line, aheadKm).geometry.coordinates;
+      const brg = arrived ? getMap()?.getBearing() ?? 0 : bearing(a, b);
+      getMap()?.easeTo({
+        center: pt,
+        bearing: brg,
+        pitch: 62,
+        zoom: mode === "walk" ? 18 : 17,
+        duration: nav.simulate ? 260 : 900,
+        easing: (x) => x,
+        padding: { top: window.innerHeight * 0.35, bottom: 0, left: 0, right: 0 },
+      });
+    }
+
+    // Voice
+    if (s.voiceOn) {
+      const vLang = spokenLang(s.lang);
+      const say = (key: string, text: string) => {
+        if (spoken.current.has(key)) return;
+        spoken.current.add(key);
+        speak(text, vLang);
+      };
+      if (arrived) {
+        say("arrived", translate(vLang, "arrived"));
+      } else if (spoken.current.size === 0) {
+        say("start", translate(vLang, "v_start", { instr: instructionFor(vLang, prepared, stepIndex) }));
+        // Don't immediately repeat the first maneuver's far cue.
+        spoken.current.add(`${stepIndex}:far`);
+      } else {
+        const [far, near, now] = CUES[mode];
+        const instr = instructionFor(vLang, prepared, stepIndex);
+        if (distToStep <= now) say(`${stepIndex}:now`, translate(vLang, "v_now", { instr }));
+        else if (distToStep <= near) {
+          say(`${stepIndex}:near`, translate(vLang, "v_in", { d: spokenDistance(vLang, distToStep), instr }));
+        } else if (distToStep <= far && distToStep > near * 1.6) {
+          say(`${stepIndex}:far`, translate(vLang, "v_in", { d: spokenDistance(vLang, distToStep), instr }));
+        }
+      }
+    }
+
+    // Reroute from where we are to the stops we haven't reached yet.
+    if (offCount.current >= 3 && !rerouting.current) {
+      rerouting.current = true;
+      offCount.current = 0;
+      const passedStops = prepared.arriveIdx.filter((i) => prepared.stepKm[i] <= doneKm).length;
+      const rest = (s.waypoints.slice(1).filter(Boolean) as Place[]).slice(passedStops);
+      s.showToast(translate(s.lang, "rerouting"));
+      if (s.voiceOn) speak(translate(spokenLang(s.lang), "rerouting"), spokenLang(s.lang));
+      useAppStore.setState({ waypoints: [myLocationPlace(userLocation), ...rest] });
+    }
+  }, [progress, prepared, userLocation, following, mode, nav.simulate]);
+
+  // A fresh route arrived (after a reroute): allow rerouting again.
+  useEffect(() => {
+    rerouting.current = false;
+  }, [prepared]);
+
+  return { prepared, progress, following, setFollowing, simSpeed, setSimSpeed };
+}

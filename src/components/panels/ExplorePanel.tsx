@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   BedDouble,
+  Bookmark,
   Check,
   Copy,
   Fuel,
@@ -165,6 +166,8 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
   const directionsTo = useAppStore((s) => s.directionsTo);
   const directionsFrom = useAppStore((s) => s.directionsFrom);
   const showToast = useAppStore((s) => s.showToast);
+  const toggleSaved = useAppStore((s) => s.toggleSaved);
+  const isSaved = useAppStore((s) => s.savedPlaces.some((x) => x.id === place.id));
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -226,6 +229,18 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           aria-label={t("share")}
         >
           <Share2 size={16} />
+        </button>
+        <button
+          onClick={() => showToast(t(toggleSaved(place) ? "savedDone" : "removedSaved"))}
+          aria-pressed={isSaved}
+          className={clsx(
+            "grid size-10 place-items-center rounded-xl border border-line hover:bg-surface-3",
+            isSaved && "text-accent",
+          )}
+          title={t("save")}
+          aria-label={t("save")}
+        >
+          <Bookmark size={16} fill={isSaved ? "currentColor" : "none"} />
         </button>
       </div>
     </div>

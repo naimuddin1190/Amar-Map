@@ -10,10 +10,12 @@ import TopBar from "./TopBar";
 import SideRail from "./SideRail";
 import PanelHost from "./panels/PanelHost";
 import Toast from "./Toast";
+import NavigationHUD from "./nav/NavigationHUD";
 
 export default function AppShell() {
   const theme = useAppStore((s) => s.theme);
   const lang = useAppStore((s) => s.lang);
+  const navigating = useAppStore((s) => s.nav.active);
   const t = useT();
   useRouting();
 
@@ -23,16 +25,23 @@ export default function AppShell() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  useEffect(() => {
+    // Service worker only in production builds; in dev it would cache stale code.
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+  }, []);
 
   return (
     <main className="fixed inset-0 overflow-hidden bg-bg text-fg">
       <MapView />
       {/* soft vignette so floating UI reads well on any basemap */}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-bg/80 to-transparent" />
-      <TopBar />
+      {!navigating && <TopBar />}
       <SideRail />
       <PanelHost />
-      <MapControls />
+      {!navigating && <MapControls />}
+      <NavigationHUD />
       <Toast />
       <footer className="pointer-events-none absolute bottom-0 left-0 right-0 hidden justify-between px-4 py-1.5 text-[11px] text-fg-3 md:flex">
         <span className="pointer-events-auto">

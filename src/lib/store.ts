@@ -3,6 +3,8 @@ import { persist } from "zustand/middleware";
 import type {
   Basemap,
   Lang,
+  LngLat,
+  MeasureKind,
   NearbyCategory,
   PanelId,
   Place,
@@ -16,6 +18,8 @@ export interface UserLocation {
   lat: number;
   accuracy: number;
   heading: number | null;
+  /** When this fix was taken (ms since epoch). */
+  time: number;
 }
 
 interface AppState {
@@ -25,6 +29,7 @@ interface AppState {
   basemap: Basemap;
   buildings3d: boolean;
   terrain: boolean;
+  bdHighlight: boolean;
 
   // ui
   panel: PanelId;
@@ -47,11 +52,36 @@ interface AppState {
   userLocation: UserLocation | null;
   locating: boolean;
 
+  // measure
+  measureKind: MeasureKind;
+  measurePoints: LngLat[];
+
+  // saved (persisted)
+  savedPlaces: Place[];
+
+  // navigation
+  nav: { active: boolean; simulate: boolean };
+  navFollow: boolean;
+  voiceOn: boolean;
+  setNavFollow: (v: boolean) => void;
+
+  setMeasureKind: (k: MeasureKind) => void;
+  addMeasurePoint: (p: LngLat) => void;
+  moveMeasurePoint: (i: number, p: LngLat) => void;
+  undoMeasure: () => void;
+  clearMeasure: () => void;
+  toggleSaved: (p: Place) => boolean;
+  removeSaved: (id: string) => void;
+  startNav: (simulate: boolean) => void;
+  stopNav: () => void;
+  setVoiceOn: (v: boolean) => void;
+
   setLang: (l: Lang) => void;
   setTheme: (t: ThemeMode) => void;
   setBasemap: (b: Basemap) => void;
   setBuildings3d: (v: boolean) => void;
   setTerrain: (v: boolean) => void;
+  setBdHighlight: (v: boolean) => void;
   openPanel: (p: PanelId) => void;
   setPanelOpen: (v: boolean) => void;
   showToast: (msg: string) => void;
@@ -83,6 +113,7 @@ export const useAppStore = create<AppState>()(
       basemap: "auto",
       buildings3d: true,
       terrain: false,
+      bdHighlight: true,
 
       panel: "explore",
       panelOpen: true,
@@ -101,11 +132,40 @@ export const useAppStore = create<AppState>()(
       userLocation: null,
       locating: false,
 
+      measureKind: "area",
+      measurePoints: [],
+      savedPlaces: [],
+      nav: { active: false, simulate: false },
+      navFollow: true,
+      voiceOn: true,
+      setNavFollow: (navFollow) => set({ navFollow }),
+
+      setMeasureKind: (measureKind) => set({ measureKind }),
+      addMeasurePoint: (p) => set((s) => ({ measurePoints: [...s.measurePoints, p] })),
+      moveMeasurePoint: (i, p) =>
+        set((s) => ({ measurePoints: s.measurePoints.map((q, j) => (j === i ? p : q)) })),
+      undoMeasure: () => set((s) => ({ measurePoints: s.measurePoints.slice(0, -1) })),
+      clearMeasure: () => set({ measurePoints: [] }),
+      toggleSaved: (p) => {
+        const exists = get().savedPlaces.some((x) => x.id === p.id);
+        set((s) => ({
+          savedPlaces: exists
+            ? s.savedPlaces.filter((x) => x.id !== p.id)
+            : [{ ...p, isMyLocation: undefined }, ...s.savedPlaces].slice(0, 200),
+        }));
+        return !exists;
+      },
+      removeSaved: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
+      startNav: (simulate) => set({ nav: { active: true, simulate }, navFollow: true, panelOpen: false }),
+      stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true }),
+      setVoiceOn: (voiceOn) => set({ voiceOn }),
+
       setLang: (lang) => set({ lang }),
       setTheme: (theme) => set({ theme }),
       setBasemap: (basemap) => set({ basemap }),
       setBuildings3d: (buildings3d) => set({ buildings3d }),
       setTerrain: (terrain) => set({ terrain }),
+      setBdHighlight: (bdHighlight) => set({ bdHighlight }),
       openPanel: (panel) => set({ panel, panelOpen: true }),
       setPanelOpen: (panelOpen) => set({ panelOpen }),
       showToast: (toast) => {
@@ -177,7 +237,11 @@ export const useAppStore = create<AppState>()(
         basemap: s.basemap,
         buildings3d: s.buildings3d,
         terrain: s.terrain,
+        bdHighlight: s.bdHighlight,
         mode: s.mode,
+        savedPlaces: s.savedPlaces,
+        voiceOn: s.voiceOn,
+        measureKind: s.measureKind,
       }),
     },
   ),

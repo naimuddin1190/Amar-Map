@@ -1,16 +1,17 @@
 "use client";
 
-import { Bookmark, Compass, Layers, Navigation, Radar } from "lucide-react";
+import { Bookmark, Compass, Layers, Navigation, Radar, Ruler } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
 import type { PanelId } from "@/lib/types";
 
-const ITEMS: { id: PanelId | "saved" | "live"; icon: typeof Compass; label: DictKey; soon?: boolean }[] = [
+const ITEMS: { id: PanelId | "live"; icon: typeof Compass; label: DictKey; soon?: boolean }[] = [
   { id: "explore", icon: Compass, label: "explore" },
   { id: "directions", icon: Navigation, label: "directions" },
+  { id: "measure", icon: Ruler, label: "measure" },
+  { id: "saved", icon: Bookmark, label: "saved" },
   { id: "layers", icon: Layers, label: "layers" },
-  { id: "saved", icon: Bookmark, label: "saved", soon: true },
   { id: "live", icon: Radar, label: "liveTracking", soon: true },
 ];
 
@@ -20,6 +21,8 @@ export default function SideRail() {
   const panelOpen = useAppStore((s) => s.panelOpen);
   const openPanel = useAppStore((s) => s.openPanel);
   const setPanelOpen = useAppStore((s) => s.setPanelOpen);
+  const navigating = useAppStore((s) => s.nav.active);
+  if (navigating) return null;
 
   return (
     <nav

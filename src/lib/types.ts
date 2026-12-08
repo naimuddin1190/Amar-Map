@@ -2,7 +2,8 @@ export type Lang = "bn" | "en";
 export type ThemeMode = "dark" | "light";
 export type Basemap = "auto" | "streets" | "light" | "dark";
 export type TravelMode = "car" | "motorcycle" | "bike" | "walk";
-export type PanelId = "explore" | "directions" | "layers";
+export type PanelId = "explore" | "directions" | "layers" | "measure" | "saved";
+export type MeasureKind = "distance" | "area";
 
 /** [lng, lat] like GeoJSON. */
 export type LngLat = [number, number];

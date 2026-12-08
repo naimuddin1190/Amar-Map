@@ -213,6 +213,16 @@ html[lang="bn"] body {
 .am-poi-school { background: #8b5cf6; }
 .am-poi-hotel { background: #a855f7; }
 
+.am-vertex {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #f59e0b;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  cursor: grab;
+}
+
 .am-route-bubble {
   padding: 4px 10px;
   border-radius: 10px;

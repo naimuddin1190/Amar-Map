@@ -26,6 +26,16 @@ app uses free public services, which are fine for development only.
 - Live GPS location (button on the right)
 - Works on phones (bottom bar + bottom sheet)
 
+## Added in Phase 2
+
+- Bangladesh highlight: glowing green border with a red pulse, the rest of the world dimmed; opening flight from the whole country into Dhaka (Layers panel to turn off)
+- Turn-by-turn navigation: camera follows you, next-turn banner, remaining time/distance and arrival time, automatic reroute when you leave the route
+- Voice guidance in Bangla (English if the device has no Bangla voice)
+- Demo drive: plays a route without GPS (1×, 4×, 10×)
+- Measure: distance, and land area in bigha, katha, decimal, acre, hectare, sq ft
+- Saved places (kept in the browser; moves to the account in Phase 3)
+- Installable app (PWA); recently viewed map areas work with a weak connection
+
 ## Project layout
 
 ```
@@ -60,7 +70,7 @@ road names in directions come from OSM and are often in Bangla even in English m
 ## Roadmap
 
 1. **Phase 1 (done):** foundation, map, search, nearby, directions, i18n
-2. **Phase 2:** turn-by-turn navigation with Bangla voice, distance/area measure (bigha/katha), saved places, PWA
+2. **Phase 2 (done):** turn-by-turn navigation with Bangla voice, measure (bigha/katha), saved places, PWA, Bangladesh highlight
 3. **Phase 3:** Firebase login (phone OTP / Google / email), family live location, trip share
 4. **Phase 4:** reviews/photos, trip planner, bus tracking, parking/EV, isochrone, geofencing, offline maps
 5. **Phase 5:** lane-level 3D navigation, AR walking, voice assistant, admin panel

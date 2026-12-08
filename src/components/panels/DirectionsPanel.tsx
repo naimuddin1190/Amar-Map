@@ -13,6 +13,7 @@ import {
   MoveUpLeft,
   MoveUpRight,
   Navigation,
+  Play,
   Plus,
   RotateCcw,
   RotateCw,
@@ -45,8 +46,8 @@ function MotorbikeIcon({ size = 16 }: { size?: number }) {
   );
 }
 
-function StepIcon({ step }: { step: RouteStep }) {
-  const p = { size: 16 };
+export function StepIcon({ step, size = 16 }: { step: RouteStep; size?: number }) {
+  const p = { size };
   if (step.type === "arrive") return <Flag {...p} />;
   if (step.type === "depart") return <ArrowUp {...p} />;
   if (step.type.includes("roundabout") || step.type.includes("rotary")) return <RotateCw {...p} />;
@@ -262,14 +263,21 @@ export default function DirectionsPanel() {
               );
             })}
           </ol>
-          <button
-            disabled
-            title={t("navComingSoon")}
-            className="btn-primary mt-3 flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl text-sm font-semibold opacity-60"
-          >
-            <Navigation size={16} /> {t("startNavigation")}
-          </button>
-          <p className="mt-1.5 text-center text-[11px] text-fg-3">{t("navComingSoon")}</p>
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={() => s.startNav(false)}
+              className="btn-primary flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold"
+            >
+              <Navigation size={16} /> {t("startNavigation")}
+            </button>
+            <button
+              onClick={() => s.startNav(true)}
+              title={t("startDemoHint")}
+              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 text-sm font-medium hover:bg-surface-3"
+            >
+              <Play size={15} /> {t("startDemo")}
+            </button>
+          </div>
         </div>
       )}
     </div>

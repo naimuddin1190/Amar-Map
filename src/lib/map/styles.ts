@@ -73,6 +73,10 @@ export function applyLabelLanguage(map: MLMap, lang: Lang) {
     // Only touch layers that show a place name (skip road-number shields etc.).
     if (!JSON.stringify(tf).includes("name")) continue;
     map.setLayoutProperty(layer.id, "text-field", expr);
+    // Letter spacing breaks up Bangla words (vowel signs drift apart).
+    if (lang === "bn" && map.getLayoutProperty(layer.id, "text-letter-spacing")) {
+      map.setLayoutProperty(layer.id, "text-letter-spacing", 0);
+    }
   }
 }
 
@@ -110,6 +114,171 @@ export function applyBuildings3d(map: MLMap, on: boolean, dark: boolean) {
     );
   }
   map.setLayoutProperty("am-buildings-3d", "visibility", on ? "visible" : "none");
+}
+
+/**
+ * Bangladesh spotlight: the rest of the world is dimmed, the country gets a
+ * soft green tint and a glowing border with a red pulse running along it
+ * (the flag's colours). Fades away as you zoom into streets.
+ */
+export function applyCountryHighlight(
+  map: MLMap,
+  on: boolean,
+  dark: boolean,
+  country: GeoJSON.Feature<GeoJSON.MultiPolygon | GeoJSON.Polygon> | null,
+) {
+  const ids = ["am-bd-mask", "am-bd-fill", "am-bd-glow-wide", "am-bd-glow", "am-bd-line", "am-bd-pulse"];
+  if (!country) return;
+  if (!map.getSource("am-bd")) {
+    const polys =
+      country.geometry.type === "Polygon" ? [country.geometry.coordinates] : country.geometry.coordinates;
+    const mask: GeoJSON.Feature<GeoJSON.Polygon> = {
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          [
+            [-180, -85],
+            [180, -85],
+            [180, 85],
+            [-180, 85],
+            [-180, -85],
+          ],
+          ...polys.map((p) => p[0]),
+        ],
+      },
+    };
+    map.addSource("am-bd", { type: "geojson", data: country });
+    map.addSource("am-bd-mask", { type: "geojson", data: mask });
+    const before = firstSymbolLayer(map);
+    const fade = (a: number, b: number, c: number): ExpressionSpecification => [
+      "interpolate",
+      ["linear"],
+      ["zoom"],
+      4,
+      a,
+      9,
+      b,
+      13,
+      c,
+    ];
+    map.addLayer(
+      {
+        id: "am-bd-mask",
+        type: "fill",
+        source: "am-bd-mask",
+        paint: { "fill-color": dark ? "#01030a" : "#334155", "fill-opacity": dark ? fade(0.6, 0.4, 0) : fade(0.35, 0.22, 0) },
+      },
+      before,
+    );
+    map.addLayer(
+      {
+        id: "am-bd-fill",
+        type: "fill",
+        source: "am-bd",
+        paint: { "fill-color": "#10b981", "fill-opacity": fade(dark ? 0.1 : 0.08, 0.035, 0) },
+      },
+      before,
+    );
+    map.addLayer(
+      {
+        id: "am-bd-glow-wide",
+        type: "line",
+        source: "am-bd",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": "#10b981",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 14, 10, 30],
+          "line-blur": ["interpolate", ["linear"], ["zoom"], 4, 12, 10, 26],
+          "line-opacity": fade(dark ? 0.45 : 0.3, 0.3, 0.08),
+        },
+      },
+      before,
+    );
+    map.addLayer(
+      {
+        id: "am-bd-glow",
+        type: "line",
+        source: "am-bd",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": dark ? "#34d399" : "#059669",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 4, 10, 8],
+          "line-blur": 3,
+          "line-opacity": fade(0.75, 0.5, 0.15),
+        },
+      },
+      before,
+    );
+    map.addLayer(
+      {
+        id: "am-bd-line",
+        type: "line",
+        source: "am-bd",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": dark ? "#d1fae5" : "#065f46",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2],
+          "line-opacity": fade(0.95, 0.8, 0.35),
+        },
+      },
+      before,
+    );
+    map.addLayer(
+      {
+        id: "am-bd-pulse",
+        type: "line",
+        source: "am-bd",
+        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": "#f43f5e",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 2, 10, 3.5],
+          "line-dasharray": [0, 4, 3],
+          "line-opacity": fade(0.95, 0.7, 0),
+        },
+      },
+      before,
+    );
+  }
+  for (const id of ids) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none");
+}
+
+// Dash steps that make a dashed line look like it is flowing along the border.
+const DASH_SEQUENCE: number[][] = [
+  [0, 4, 3],
+  [0.5, 4, 2.5],
+  [1, 4, 2],
+  [1.5, 4, 1.5],
+  [2, 4, 1],
+  [2.5, 4, 0.5],
+  [3, 4, 0],
+  [0, 0.5, 3, 3.5],
+  [0, 1, 3, 3],
+  [0, 1.5, 3, 2.5],
+  [0, 2, 3, 2],
+  [0, 2.5, 3, 1.5],
+  [0, 3, 3, 1],
+  [0, 3.5, 3, 0.5],
+];
+
+/** Animates the border pulse; returns a stop function. */
+export function animateCountryPulse(map: MLMap): () => void {
+  let step = -1;
+  let raf = 0;
+  let last = 0;
+  const frame = (t: number) => {
+    raf = requestAnimationFrame(frame);
+    if (t - last < 70) return;
+    last = t;
+    // Skip work when the pulse can't be seen.
+    if (!map.getLayer("am-bd-pulse") || map.getZoom() > 13) return;
+    if (map.getLayoutProperty("am-bd-pulse", "visibility") === "none") return;
+    step = (step + 1) % DASH_SEQUENCE.length;
+    map.setPaintProperty("am-bd-pulse", "line-dasharray", DASH_SEQUENCE[step]);
+  };
+  raf = requestAnimationFrame(frame);
+  return () => cancelAnimationFrame(raf);
 }
 
 // Free, open elevation tiles (Mapzen/Tilezen "terrarium" on AWS Open Data).

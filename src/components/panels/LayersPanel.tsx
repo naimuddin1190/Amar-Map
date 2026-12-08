@@ -6,6 +6,7 @@ import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
 import { flyTo, getMap } from "@/lib/map/instance";
 import type { Basemap } from "@/lib/types";
+import { BD_BOUNDS } from "@/lib/geo/client";
 
 const STYLES: { id: Basemap; label: DictKey; swatch: string }[] = [
   { id: "auto", label: "styleAuto", swatch: "linear-gradient(135deg,#0d1321 50%,#e9eef6 50%)" },
@@ -37,6 +38,8 @@ export default function LayersPanel() {
   const terrain = useAppStore((s) => s.terrain);
   const setTerrain = useAppStore((s) => s.setTerrain);
   const setPanelOpen = useAppStore((s) => s.setPanelOpen);
+  const bdHighlight = useAppStore((s) => s.bdHighlight);
+  const setBdHighlight = useAppStore((s) => s.setBdHighlight);
 
   return (
     <div className="flex flex-col gap-5 p-4">
@@ -68,6 +71,24 @@ export default function LayersPanel() {
       </div>
 
       <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
+          <span className="grid size-[18px] place-items-center">
+            <span className="size-3 rounded-full bg-emerald-500 ring-2 ring-rose-500" />
+          </span>
+          <span className="flex-1">
+            <span className="block text-sm font-medium">{t("bdHighlight")}</span>
+            <button
+              onClick={() => {
+                setBdHighlight(true);
+                getMap()?.fitBounds(BD_BOUNDS, { padding: 60, pitch: 0, bearing: 0, duration: 2200 });
+              }}
+              className="text-left text-[11px] text-accent hover:underline"
+            >
+              {t("showBangladesh")}
+            </button>
+          </span>
+          <Toggle on={bdHighlight} onChange={setBdHighlight} label={t("bdHighlight")} />
+        </div>
         <label className="flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-3">
           <Building2 size={18} className="text-accent" />
           <span className="flex-1 text-sm font-medium">{t("buildings3d")}</span>

@@ -5,12 +5,15 @@ import { useAppStore } from "@/lib/store";
 import ExplorePanel from "./ExplorePanel";
 import DirectionsPanel from "./DirectionsPanel";
 import LayersPanel from "./LayersPanel";
+import MeasurePanel from "./MeasurePanel";
+import SavedPanel from "./SavedPanel";
 
 /** Floating card on desktop, bottom sheet on phones. */
 export default function PanelHost() {
   const panel = useAppStore((s) => s.panel);
   const open = useAppStore((s) => s.panelOpen);
-  if (!open) return null;
+  const navigating = useAppStore((s) => s.nav.active);
+  if (!open || navigating) return null;
 
   return (
     <section
@@ -23,6 +26,8 @@ export default function PanelHost() {
       {panel === "explore" && <ExplorePanel />}
       {panel === "directions" && <DirectionsPanel />}
       {panel === "layers" && <LayersPanel />}
+      {panel === "measure" && <MeasurePanel />}
+      {panel === "saved" && <SavedPanel />}
     </section>
   );
 }

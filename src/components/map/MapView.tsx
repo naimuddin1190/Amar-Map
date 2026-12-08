@@ -9,13 +9,20 @@ import {
   applyBuildings3d,
   applyLabelLanguage,
   applyMidnightTint,
+  applyCountryHighlight,
+  animateCountryPulse,
   applyTerrain,
   isDarkStyle,
   styleUrl,
 } from "@/lib/map/styles";
-import { DHAKA, reverseGeocode } from "@/lib/geo/client";
+import { BD_BOUNDS, DHAKA, reverseGeocode } from "@/lib/geo/client";
 import { formatDuration, translate } from "@/lib/i18n";
 import type { Place } from "@/lib/types";
+import { measureFeatures } from "../panels/MeasurePanel";
+
+import bangladesh from "@/data/bangladesh.json";
+
+const DHAKA_VIEW = (tilt: boolean) => ({ center: DHAKA, zoom: 12.5, pitch: tilt ? 50 : 0, bearing: tilt ? -12 : 0 });
 
 // This module only loads in the browser (ssr: false).
 const INITIAL_HASH = typeof window !== "undefined" ? window.location.hash : "";
@@ -48,6 +55,24 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
       type: "fill",
       source: "am-accuracy",
       paint: { "fill-color": "#3b82f6", "fill-opacity": 0.12 },
+    });
+  }
+  if (!map.getSource("am-measure")) {
+    map.addSource("am-measure", { type: "geojson", data: EMPTY });
+    map.addLayer({
+      id: "am-measure-fill",
+      type: "fill",
+      source: "am-measure",
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": "#f59e0b", "fill-opacity": 0.22 },
+    });
+    map.addLayer({
+      id: "am-measure-line",
+      type: "line",
+      source: "am-measure",
+      filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#f59e0b", "line-width": 3, "line-dasharray": [2, 1.2] },
     });
   }
   if (!map.getSource("am-routes")) {
@@ -123,6 +148,8 @@ export default function MapView() {
   const results = useAppStore((s) => s.results);
   const userLocation = useAppStore((s) => s.userLocation);
   const panel = useAppStore((s) => s.panel);
+  const bdHighlight = useAppStore((s) => s.bdHighlight);
+  const navigating = useAppStore((s) => s.nav.active);
 
   const dark = isDarkStyle(basemap, theme);
   const url = styleUrl(basemap, theme);
@@ -140,12 +167,12 @@ export default function MapView() {
       history.replaceState(history.state, "", INITIAL_HASH);
     }
     const fromHash = /[#&]map=/.test(window.location.hash);
+    const playIntro = !fromHash && !sessionStorage.getItem("am-intro");
     const map = new maplibregl.Map({
       container: container.current,
       style: initialUrl,
-      ...(fromHash
-        ? {}
-        : { center: DHAKA, zoom: 12.5, pitch: s.buildings3d ? 50 : 0, bearing: s.buildings3d ? -12 : 0 }),
+      // First visit in a session opens on all of Bangladesh, then flies to Dhaka.
+      ...(fromHash ? {} : playIntro ? { bounds: BD_BOUNDS, fitBoundsOptions: { padding: 40 } } : DHAKA_VIEW(s.buildings3d)),
       maxPitch: 75,
       attributionControl: false,
       hash: "map",
@@ -157,7 +184,17 @@ export default function MapView() {
       styleReady.current = true;
       setStyleTick((t) => t + 1);
     });
-    map.once("load", () => setMapReady(true));
+    map.once("load", () => {
+      setMapReady(true);
+      if (playIntro) {
+        sessionStorage.setItem("am-intro", "1");
+        setTimeout(() => {
+          if (mapRef.current !== map) return;
+          map.flyTo({ ...DHAKA_VIEW(useAppStore.getState().buildings3d), duration: 5200, curve: 1.5, essential: true });
+        }, 1600);
+      }
+    });
+    const stopPulse = animateCountryPulse(map);
 
     map.on("click", "am-route-alt", (e) => {
       const i = e.features?.[0]?.properties?.i;
@@ -169,6 +206,7 @@ export default function MapView() {
     map.on("click", (e: MapMouseEvent) => onMapClick(map, e));
 
     return () => {
+      stopPulse();
       setMapInstance(null);
       map.remove();
       mapRef.current = null;
@@ -204,6 +242,12 @@ export default function MapView() {
     applyBuildings3d(map, buildings3d, dark);
     ensureOverlayLayers(map, dark);
   }, [styleTick, buildings3d, terrain, dark]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    applyCountryHighlight(map, bdHighlight && !navigating, dark, bangladesh as GeoJSON.Feature<GeoJSON.MultiPolygon>);
+  }, [styleTick, bdHighlight, navigating, dark]);
 
   // Tilt the camera when 3D is switched.
   useEffect(() => {
@@ -250,7 +294,8 @@ export default function MapView() {
   // Fit the camera to a fresh set of routes.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !routes.length) return;
+    // While navigating, the camera follows the driver instead (e.g. after a reroute).
+    if (!map || !routes.length || useAppStore.getState().nav.active) return;
     const [w, s, e, n] = bbox({ type: "Feature", geometry: routes[0].geometry, properties: {} });
     map.fitBounds(
       [
@@ -330,6 +375,41 @@ export default function MapView() {
     });
   }, [results, panel]);
 
+  // ---- measure tool ----
+  const measureKind = useAppStore((s) => s.measureKind);
+  const measurePoints = useAppStore((s) => s.measurePoints);
+  const measureVisible = panel === "measure";
+  const measureMarkers = useRef<maplibregl.Marker[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    ensureOverlayLayers(map, dark);
+    const { line, polygon } = measureFeatures(measureKind, measurePoints);
+    const features = measureVisible ? [polygon, line].filter((f) => !!f) : [];
+    (map.getSource("am-measure") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: features as GeoJSON.Feature[],
+    });
+  }, [measureKind, measurePoints, measureVisible, styleTick, dark]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    measureMarkers.current.forEach((m) => m.remove());
+    measureMarkers.current = measureVisible
+      ? measurePoints.map((p, i) => {
+          const m = new maplibregl.Marker({ element: el("am-vertex"), draggable: true }).setLngLat(p).addTo(map);
+          m.on("drag", () => {
+            const { lng, lat } = m.getLngLat();
+            useAppStore.getState().moveMeasurePoint(i, [lng, lat]);
+          });
+          return m;
+        })
+      : [];
+    // Rebuild only when the number of points changes, so dragging stays smooth.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [measurePoints.length, measureVisible]);
+
   // ---- user location ----
   const userMarker = useRef<maplibregl.Marker | null>(null);
   useEffect(() => {
@@ -374,6 +454,11 @@ async function onMapClick(map: MLMap, e: MapMouseEvent) {
   if (map.getLayer("am-route-alt") && map.queryRenderedFeatures(e.point, { layers: ["am-route-alt"] }).length) return;
   const s = useAppStore.getState();
   const { lng, lat } = e.lngLat;
+  if (s.nav.active) return;
+  if (s.panel === "measure" && s.panelOpen) {
+    s.addMeasurePoint([lng, lat]);
+    return;
+  }
 
   // If the user clicked a labelled POI, use its name right away.
   const labelled = map

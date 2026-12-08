@@ -3,6 +3,11 @@ import type { Lang, LngLat, NearbyCategory, Place, Route, TravelMode } from "@/l
 /** Bangladesh bounding box [west, south, east, north]. */
 export const BD_BBOX: [number, number, number, number] = [88.0, 20.5, 92.7, 26.7];
 export const DHAKA: LngLat = [90.4125, 23.8103];
+/** Bangladesh's outline bounds, for "show the whole country" views. */
+export const BD_BOUNDS: [[number, number], [number, number]] = [
+  [88.0, 20.37],
+  [92.68, 26.64],
+];
 
 /** Accepts "23.78, 90.41" or "23.78 90.41" (lat first, as people usually type it). */
 export function parseCoordinates(q: string): Place | null {

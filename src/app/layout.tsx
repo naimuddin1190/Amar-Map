@@ -15,6 +15,8 @@ export const metadata: Metadata = {
   title: "AmarMap · আমার ম্যাপ",
   description: "Bangladesh's bilingual map: search, directions and more in Bangla and English.",
   applicationName: "AmarMap",
+  appleWebApp: { capable: true, title: "AmarMap", statusBarStyle: "black-translucent" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
