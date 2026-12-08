@@ -13,6 +13,7 @@ import {
   Hospital,
   Landmark,
   Loader2,
+  LocateFixed,
   MapPin,
   MoonStar,
   Navigation,
@@ -27,6 +28,8 @@ import { useAppStore } from "@/lib/store";
 import { formatCoord, formatDistance, formatNumber, useT, type DictKey } from "@/lib/i18n";
 import { fetchNearby } from "@/lib/geo/client";
 import { fitBounds, flyTo, mapCenter } from "@/lib/map/instance";
+import { locateMe } from "@/lib/hooks";
+import PlaceSearch from "../PlaceSearch";
 import type { NearbyCategory, Place } from "@/lib/types";
 import { distance } from "@turf/turf";
 import { mapPadding } from "@/lib/ui/viewport";
@@ -45,6 +48,31 @@ const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
   { id: "parking", icon: CircleParking, color: "text-blue-400 bg-blue-500/12" },
   { id: "ev", icon: PlugZap, color: "text-cyan-400 bg-cyan-500/12" },
 ];
+
+/** "Where to?" straight from the home card: from my location to a place typed here. */
+function QuickRoute() {
+  const t = useT();
+  const pick = async (p: Place) => {
+    if (!useAppStore.getState().userLocation) await locateMe({ fly: false, quiet: true });
+    useAppStore.getState().directionsTo(p);
+  };
+  return (
+    <div className="flex items-stretch gap-3 rounded-2xl border border-line bg-surface-2/70 p-3">
+      <div className="flex flex-col items-center py-3.5">
+        <span className="size-3 rounded-full bg-emerald-500 ring-4 ring-emerald-500/15" />
+        <span className="my-1 w-px flex-1 border-l-2 border-dotted border-line" />
+        <span className="size-3 rounded-full bg-rose-500 ring-4 ring-rose-500/15" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex h-11 items-center gap-2 rounded-xl bg-surface-3/60 px-3 text-[15px] text-fg-2">
+          <LocateFixed size={16} className="shrink-0 text-accent" />
+          {t("myLocation")}
+        </div>
+        <PlaceSearch placeholder={t("to")} onPick={pick} />
+      </div>
+    </div>
+  );
+}
 
 export default function ExplorePanel() {
   const t = useT();
@@ -109,6 +137,7 @@ export default function ExplorePanel() {
           </button>
         </div>
       )}
+      {!selected && <QuickRoute />}
 
       <div>
         <div className="mb-2 flex items-baseline justify-between px-1">

@@ -70,7 +70,8 @@ export async function GET(req: NextRequest) {
       p.set("lat", String(lat));
       p.set("lon", String(lng));
     }
-    const data = await upstreamJSON<{ features: PhotonFeature[] }>(`${PHOTON_BASE}/api/?${p}`);
+    // Photon is sometimes very slow; give up quickly and use Nominatim instead.
+    const data = await upstreamJSON<{ features: PhotonFeature[] }>(`${PHOTON_BASE}/api/?${p}`, { timeoutMs: 4000 });
     const places = data.features.map(photonToPlace).filter((x): x is Place => !!x);
     if (places.length) return NextResponse.json({ places });
   } catch {

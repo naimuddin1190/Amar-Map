@@ -134,17 +134,19 @@ function firstSymbolLayer(map: MLMap): string | undefined {
 
 const BUILDING_HEIGHT: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 8]];
 /** While driving, buildings shrink to low blocks so they never hide the route or the car. */
-const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 14, ["*", 0.45, ["coalesce", ["get", "render_height"], 9]]];
+// Most Bangladesh buildings have no height in OSM, and tall blocks hide the
+// narrow lanes, so while driving they are thin slabs a few metres high.
+const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 4, ["*", 0.12, ["coalesce", ["get", "render_height"], 9]]];
 const BUILDING_COLOR_NAV: ExpressionSpecification = [
   "interpolate",
   ["linear"],
   ["coalesce", ["get", "render_height"], 9],
   0,
-  "#36426d",
+  "#2c3760",
   30,
-  "#414f82",
+  "#34416f",
   80,
-  "#4b5b94",
+  "#3d4c82",
 ];
 
 /** While driving, buildings become low muted-blue blocks that never hide the route or the car. */
@@ -152,7 +154,7 @@ export function setBuildingsNavMode(map: MLMap, nav: boolean, dark: boolean) {
   if (!map.getLayer("am-buildings-3d")) return;
   map.setPaintProperty("am-buildings-3d", "fill-extrusion-height", nav ? BUILDING_HEIGHT_NAV : BUILDING_HEIGHT);
   const idle = map.getSource("am-sat") ? 0.55 : dark ? 0.9 : 0.85;
-  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 1 : idle);
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.92 : idle);
   if (nav) {
     map.setPaintProperty("am-buildings-3d", "fill-extrusion-color", BUILDING_COLOR_NAV);
     map.setLayoutProperty("am-buildings-3d", "visibility", "visible");

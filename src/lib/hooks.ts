@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "./store";
-import { fetchRoutes, searchPlaces } from "./geo/client";
+import { fetchRoutes, parseCoordinates, searchPlaces } from "./geo/client";
+import { loadPlaceIndex, placeIndexReady, searchLocal } from "./geo/localSearch";
 import { flyTo, mapCenter } from "./map/instance";
 import { translate } from "./i18n";
 import type { LngLat, Place } from "./types";
@@ -109,31 +110,61 @@ export function locateMe(
   });
 }
 
-/** Debounced place search used by every search box. */
+const remoteCache = new Map<string, Place[]>();
+
+/** Two results that are the same place (same name, within ~300 m). */
+function samePlace(a: Place, b: Place) {
+  return a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && Math.abs(a.lat - b.lat) + Math.abs(a.lng - b.lng) < 0.004;
+}
+
+/**
+ * Place search used by every search box. Matches from the built-in Bangladesh
+ * list show instantly; the online geocoder's results (streets, shops, …) are
+ * added below as soon as they arrive, and are remembered per query.
+ */
 export function usePlaceSearch(query: string) {
   const lang = useAppStore((s) => s.lang);
-  // Results are stored with the query that produced them, so a stale or
-  // too-short query simply shows nothing and "loading" is derived.
   const [state, setState] = useState<{ key: string; results: Place[] }>({ key: "", results: [] });
+  const [indexReady, setIndexReady] = useState(placeIndexReady());
   const q = query.trim();
   const key = `${lang}|${q}`;
 
   useEffect(() => {
-    if (q.length < 2) return;
+    if (indexReady) return;
+    let alive = true;
+    loadPlaceIndex().then(() => alive && setIndexReady(true));
+    return () => {
+      alive = false;
+    };
+  }, [indexReady]);
+
+  useEffect(() => {
+    if (q.length < 2 || remoteCache.has(key)) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       searchPlaces(q, lang, mapCenter(), ctrl.signal)
-        .then((results) => setState({ key, results }))
+        .then((results) => {
+          remoteCache.set(key, results);
+          if (remoteCache.size > 200) remoteCache.delete(remoteCache.keys().next().value as string);
+          setState({ key, results });
+        })
         .catch((e: unknown) => {
           if ((e as Error).name !== "AbortError") setState({ key, results: [] });
         });
-    }, 320);
+    }, 220);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
   }, [q, lang, key]);
 
+  const local = useMemo(
+    () => (indexReady && q.length >= 2 && !parseCoordinates(q) ? searchLocal(q, lang, mapCenter()) : []),
+    [indexReady, q, lang],
+  );
+
   if (q.length < 2) return { results: [] as Place[], loading: false };
-  return { results: state.key === key ? state.results : [], loading: state.key !== key };
+  const remote = remoteCache.get(key) ?? (state.key === key ? state.results : null);
+  const merged = [...local, ...(remote ?? []).filter((r) => !local.some((l) => samePlace(l, r)))].slice(0, 10);
+  return { results: merged, loading: remote === null && local.length === 0 };
 }

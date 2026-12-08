@@ -311,16 +311,13 @@ export function useNavigation() {
     // The car: on the road when matched, facing along it; otherwise the raw GPS fix.
     const gpsHeading = userLocation.heading;
     const prev = s.navPose?.heading ?? roadBearing;
-    useAppStore.setState({
-      navPose: { lng: pt[0], lat: pt[1], heading: snapped ? roadBearing : gpsHeading ?? prev },
-    });
+    const heading = snapped ? roadBearing : gpsHeading ?? prev;
+    useAppStore.setState({ navPose: { lng: pt[0], lat: pt[1], heading } });
 
     // Camera: look ahead along the route.
     if (following) {
-      const aheadKm = Math.min(prepared.totalKm, doneKm + 0.04);
-      const a = along(prepared.line, doneKm).geometry.coordinates;
-      const b = along(prepared.line, aheadKm).geometry.coordinates;
-      const brg = arrived ? getMap()?.getBearing() ?? 0 : bearing(a, b);
+      // Look the way the car faces, so it always points up the screen.
+      const brg = arrived ? getMap()?.getBearing() ?? 0 : heading;
       // Chase camera: low and behind the car, looking down the road.
       camTarget.current = {
         center: pt,
