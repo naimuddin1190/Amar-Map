@@ -28,7 +28,7 @@ import { locateMe } from "@/lib/hooks";
 import type { RouteStep, TravelMode } from "@/lib/types";
 import PlaceSearch from "../PlaceSearch";
 
-const MODES: { id: TravelMode; icon: typeof Car }[] = [
+export const MODES: { id: TravelMode; icon: typeof Car }[] = [
   { id: "car", icon: Car },
   { id: "motorcycle", icon: MotorbikeIcon as unknown as typeof Car },
   { id: "bike", icon: Bike },

@@ -4,7 +4,7 @@ import { Building2, Mountain, X } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
-import { flyTo, getMap } from "@/lib/map/instance";
+import { fitBounds, flyTo, getMap } from "@/lib/map/instance";
 import type { Basemap } from "@/lib/types";
 import { BD_BOUNDS } from "@/lib/geo/client";
 
@@ -80,7 +80,7 @@ export default function LayersPanel() {
             <button
               onClick={() => {
                 setBdHighlight(true);
-                getMap()?.fitBounds(BD_BOUNDS, { padding: 60, pitch: 0, bearing: 0, duration: 2200 });
+                fitBounds(BD_BOUNDS, { padding: 60, pitch: 0, bearing: 0, duration: 2200 });
               }}
               className="text-left text-[11px] text-accent hover:underline"
             >

@@ -74,3 +74,18 @@ export async function fetchRoutes(
   });
   return data.routes;
 }
+
+export async function fetchIsochrone(
+  lng: number,
+  lat: number,
+  mode: TravelMode,
+): Promise<{ data: GeoJSON.FeatureCollection; minutes: number[] }> {
+  const p = new URLSearchParams({ lat: lat.toFixed(5), lng: lng.toFixed(5), mode });
+  const d = await getJSON<GeoJSON.FeatureCollection & { minutes: number[] }>(`/api/isochrone?${p}`);
+  // ring: 0 = closest, used for colouring
+  const features = d.features.map((f) => ({
+    ...f,
+    properties: { ...f.properties, ring: d.minutes.indexOf(Number(f.properties?.minutes)) },
+  }));
+  return { data: { type: "FeatureCollection", features }, minutes: d.minutes };
+}

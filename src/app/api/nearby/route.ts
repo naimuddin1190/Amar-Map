@@ -11,6 +11,8 @@ const FILTERS: Record<NearbyCategory, string> = {
   mosque: '["amenity"="place_of_worship"]["religion"="muslim"]',
   school: '["amenity"~"^(school|college|university)$"]',
   hotel: '["tourism"~"^(hotel|guest_house|motel)$"]',
+  parking: '["amenity"~"^(parking|motorcycle_parking)$"]',
+  ev: '["amenity"="charging_station"]',
 };
 
 interface OverpassEl {

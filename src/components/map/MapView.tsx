@@ -9,8 +9,9 @@ import maplibregl, {
 import { createCarLayer, type CarLayer } from "@/lib/map/car3d";
 import { along, bbox, circle, length } from "@turf/turf";
 import { useAppStore } from "@/lib/store";
-import { setMapInstance } from "@/lib/map/instance";
+import { fitBounds as fitBoundsClear, setMapInstance } from "@/lib/map/instance";
 import { mapPadding } from "@/lib/ui/viewport";
+import { REACH_COLORS } from "@/lib/reach";
 import {
   applyBuildings3d,
   setBuildingsNavMode,
@@ -53,6 +54,31 @@ function fitPadding() {
 }
 
 function ensureOverlayLayers(map: MLMap, dark: boolean) {
+  if (!map.getSource("am-reach")) {
+    map.addSource("am-reach", { type: "geojson", data: EMPTY });
+    const color: maplibregl.ExpressionSpecification = [
+      "match",
+      ["get", "ring"],
+      0,
+      REACH_COLORS[0],
+      1,
+      REACH_COLORS[1],
+      REACH_COLORS[2],
+    ];
+    map.addLayer({
+      id: "am-reach-fill",
+      type: "fill",
+      source: "am-reach",
+      paint: { "fill-color": color, "fill-opacity": dark ? 0.16 : 0.2 },
+    });
+    map.addLayer({
+      id: "am-reach-line",
+      type: "line",
+      source: "am-reach",
+      layout: { "line-join": "round" },
+      paint: { "line-color": color, "line-width": 2.2, "line-opacity": 0.9 },
+    });
+  }
   if (!map.getSource("am-accuracy")) {
     map.addSource("am-accuracy", { type: "geojson", data: EMPTY });
     map.addLayer({
@@ -342,7 +368,7 @@ export default function MapView() {
     // While navigating, the camera follows the driver instead (e.g. after a reroute).
     if (!map || !routes.length || useAppStore.getState().nav.active) return;
     const [w, s, e, n] = bbox({ type: "Feature", geometry: routes[0].geometry, properties: {} });
-    map.fitBounds(
+    fitBoundsClear(
       [
         [w, s],
         [e, n],
@@ -454,6 +480,15 @@ export default function MapView() {
     // Rebuild only when the number of points changes, so dragging stays smooth.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measurePoints.length, measureVisible]);
+
+  // ---- "how far can I go" rings ----
+  const reachData = useAppStore((s) => s.reach?.data ?? null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    ensureOverlayLayers(map, dark);
+    (map.getSource("am-reach") as GeoJSONSource).setData(reachData ?? EMPTY);
+  }, [reachData, styleTick, dark]);
 
   // ---- user location ----
   const userMarker = useRef<maplibregl.Marker | null>(null);

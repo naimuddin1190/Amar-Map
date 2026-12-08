@@ -21,7 +21,7 @@ app uses free public services, which are fine for development only.
 - Map labels, UI, numbers and turn instructions in Bangla or English
 - Place search with type-ahead, Bangladesh first; also accepts coordinates like `23.78, 90.41`
 - Click anywhere on the map to see the place, copy coordinates or share a link
-- Nearby: restaurants, hospitals, pharmacies, ATMs, fuel, mosques, schools, hotels
+- Nearby: restaurants, hospitals, pharmacies, ATMs, fuel, mosques, schools, hotels, parking, EV charging
 - Directions: car, motorbike, cycle and walking; up to 8 stops; alternative routes; drag pins to adjust
 - Live GPS location (button on the right)
 - Works on phones (bottom bar + bottom sheet)
@@ -35,6 +35,12 @@ app uses free public services, which are fine for development only.
 - Measure: distance, and land area in bigha, katha, decimal, acre, hectare, sq ft
 - Saved places (kept in the browser; moves to the account in Phase 3)
 - Installable app (PWA); recently viewed map areas work with a weak connection
+
+## Mobile and navigation polish
+
+- Phone layout: draggable bottom sheet (peek, half, full), large touch targets, safe areas for notches
+- Navigation: car stays on the route (map-matched GPS), low buildings and a wide route ribbon while driving, screen kept awake
+- "How far can I go": 10/20/30-minute areas (5/10/15 walking) around any place, from the place card
 
 ## Project layout
 
@@ -61,6 +67,7 @@ The public services used by default have usage limits and no uptime promise:
 | --- | --- | --- |
 | OpenFreeMap | Map tiles | Free, OK to keep; or self-host PMTiles |
 | routing.openstreetmap.de | Routing | Self-host OSRM with the Geofabrik Bangladesh extract |
+| valhalla1.openstreetmap.de | "How far can I go" areas | Self-host Valhalla with the same extract |
 | photon.komoot.io / Nominatim | Search | Self-host Photon or Nominatim for Bangladesh |
 | Overpass mirrors | Nearby | Slow (10–15 s at busy times); load POIs into our own database |
 

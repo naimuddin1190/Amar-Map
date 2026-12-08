@@ -212,6 +212,8 @@ html[lang="bn"] body {
 .am-poi-mosque { background: #22c55e; }
 .am-poi-school { background: #8b5cf6; }
 .am-poi-hotel { background: #a855f7; }
+.am-poi-parking { background: #3b82f6; }
+.am-poi-ev { background: #06b6d4; }
 
 .am-vertex {
   width: 14px;

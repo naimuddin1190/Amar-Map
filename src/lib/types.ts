@@ -49,4 +49,6 @@ export type NearbyCategory =
   | "fuel"
   | "mosque"
   | "school"
-  | "hotel";
+  | "hotel"
+  | "parking"
+  | "ev";

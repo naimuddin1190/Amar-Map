@@ -43,9 +43,12 @@ export default function PanelHost() {
   const vh = useViewportHeight();
 
   // The sheet goes back to half height whenever its content changes.
-  const contentKey = `${panel}|${placeId}`;
-  const [snapState, setSnapState] = useState<{ key: string; snap: Snap }>({ key: contentKey, snap: "half" });
-  const snap = snapState.key === contentKey ? snapState.snap : "half";
+  // Fresh "how far" rings: drop to peek so the map shows them.
+  const reachReady = useAppStore((s) => (s.reach?.status === "ready" ? s.reach.mode : ""));
+  const contentKey = `${panel}|${placeId}|${reachReady}`;
+  const defaultSnap: Snap = reachReady && panel === "explore" ? "peek" : "half";
+  const [snapState, setSnapState] = useState<{ key: string; snap: Snap }>({ key: contentKey, snap: defaultSnap });
+  const snap = snapState.key === contentKey ? snapState.snap : defaultSnap;
   const setSnap = (s: Snap) => setSnapState({ key: contentKey, snap: s });
 
   const [dragH, setDragH] = useState<number | null>(null);

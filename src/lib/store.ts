@@ -13,6 +13,14 @@ import type {
   TravelMode,
 } from "./types";
 
+export interface ReachState {
+  center: Place;
+  mode: TravelMode;
+  status: "loading" | "ready" | "error";
+  data: GeoJSON.FeatureCollection | null;
+  minutes: number[];
+}
+
 export interface UserLocation {
   lng: number;
   lat: number;
@@ -94,6 +102,9 @@ interface AppState {
   showToast: (msg: string) => void;
   selectPlace: (p: Place | null) => void;
   setNearby: (c: NearbyCategory | null, results: Place[]) => void;
+  /** "How far can I go" areas around a place. */
+  reach: ReachState | null;
+  setReach: (r: ReachState | null) => void;
   setWaypoint: (i: number, p: Place | null) => void;
   addWaypoint: () => void;
   removeWaypoint: (i: number) => void;
@@ -186,6 +197,8 @@ export const useAppStore = create<AppState>()(
       selectPlace: (selectedPlace) =>
         set(selectedPlace ? { selectedPlace, panel: get().panel === "layers" ? "explore" : get().panel, panelOpen: true } : { selectedPlace }),
       setNearby: (nearbyCategory, results) => set({ nearbyCategory, results }),
+      reach: null,
+      setReach: (reach) => set({ reach }),
       setWaypoint: (i, p) =>
         set((s) => {
           const w = [...s.waypoints];

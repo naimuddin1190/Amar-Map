@@ -3,6 +3,8 @@
 import { useState } from "react";
 import {
   BedDouble,
+  CircleParking,
+  PlugZap,
   Bookmark,
   Check,
   Copy,
@@ -16,17 +18,20 @@ import {
   Navigation,
   Pill,
   Share2,
+  Timer,
   Utensils,
   X,
 } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
-import { formatCoord, formatDistance, useT, type DictKey } from "@/lib/i18n";
+import { formatCoord, formatDistance, formatNumber, useT, type DictKey } from "@/lib/i18n";
 import { fetchNearby } from "@/lib/geo/client";
-import { flyTo, getMap, mapCenter } from "@/lib/map/instance";
+import { fitBounds, flyTo, mapCenter } from "@/lib/map/instance";
 import type { NearbyCategory, Place } from "@/lib/types";
 import { distance } from "@turf/turf";
 import { mapPadding } from "@/lib/ui/viewport";
+import { clearReach, REACH_COLORS, showReach } from "@/lib/reach";
+import { MODES } from "./DirectionsPanel";
 
 const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
   { id: "restaurant", icon: Utensils, color: "text-orange-400 bg-orange-500/12" },
@@ -37,6 +42,8 @@ const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
   { id: "mosque", icon: MoonStar, color: "text-green-400 bg-green-500/12" },
   { id: "school", icon: GraduationCap, color: "text-violet-400 bg-violet-500/12" },
   { id: "hotel", icon: BedDouble, color: "text-fuchsia-400 bg-fuchsia-500/12" },
+  { id: "parking", icon: CircleParking, color: "text-blue-400 bg-blue-500/12" },
+  { id: "ev", icon: PlugZap, color: "text-cyan-400 bg-cyan-500/12" },
 ];
 
 export default function ExplorePanel() {
@@ -61,10 +68,9 @@ export default function ExplorePanel() {
       const places = await fetchNearby(c, center.lng, center.lat, lang);
       setNearby(c, places);
       if (places.length) {
-        const map = getMap();
         const lngs = places.map((p) => p.lng);
         const lats = places.map((p) => p.lat);
-        map?.fitBounds(
+        fitBounds(
           [
             [Math.min(...lngs), Math.min(...lats)],
             [Math.max(...lngs), Math.max(...lats)],
@@ -85,6 +91,7 @@ export default function ExplorePanel() {
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      <ReachSection />
       {selected ? (
         <PlaceCard place={selected} onClose={() => selectPlace(null)} />
       ) : (
@@ -99,13 +106,13 @@ export default function ExplorePanel() {
           <h3 className="text-sm font-semibold">{t("nearby")}</h3>
           <span className="text-[11px] text-fg-3">{t("nearbyHint")}</span>
         </div>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-1.5 md:gap-2">
           {CATS.map(({ id, icon: Icon, color }) => (
             <button
               key={id}
               onClick={() => runNearby(id)}
               className={clsx(
-                "flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-[11px] font-medium transition",
+                "flex flex-col items-center gap-1.5 rounded-xl border px-1 py-2.5 text-[10.5px] font-medium transition active:scale-95",
                 category === id ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:bg-surface-3",
               )}
             >
@@ -224,6 +231,14 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           {copied ? <Check size={16} className="text-ok" /> : <Copy size={16} />}
         </button>
         <button
+          onClick={() => showReach(place, useAppStore.getState().mode)}
+          className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
+          title={t("reach")}
+          aria-label={t("reach")}
+        >
+          <Timer size={16} />
+        </button>
+        <button
           onClick={share}
           className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
           title={t("share")}
@@ -244,6 +259,77 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           <Bookmark size={16} fill={isSaved ? "currentColor" : "none"} />
         </button>
       </div>
+    </div>
+  );
+}
+
+/** "How far can I go" rings: mode picker and legend. */
+function ReachSection() {
+  const t = useT();
+  const lang = useAppStore((s) => s.lang);
+  const reach = useAppStore((s) => s.reach);
+  const setMode = useAppStore((s) => s.setMode);
+  if (!reach) return null;
+
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 p-4">
+      <div className="flex items-start gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-amber-500 text-white">
+          <Timer size={18} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold leading-snug">{t("reachTitle")}</h3>
+          <p className="truncate text-xs text-fg-3">{t("reachFrom", { place: reach.center.name || t("unnamed") })}</p>
+        </div>
+        <button onClick={clearReach} className="text-fg-3 hover:text-fg" aria-label={t("close")}>
+          <X size={18} />
+        </button>
+      </div>
+
+      <div className="mt-3 min-h-9">
+        {reach.status === "loading" && (
+          <div className="flex items-center gap-2 text-sm text-fg-2">
+            <Loader2 size={16} className="animate-spin" /> {t("reachLoading")}
+          </div>
+        )}
+        {reach.status === "error" && <p className="text-sm text-danger">{t("reachError")}</p>}
+        {reach.status === "ready" && (
+          <>
+            <div className="flex gap-2">
+              {reach.minutes.map((m, i) => (
+                <span
+                  key={m}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-line py-1.5 text-xs font-semibold"
+                >
+                  <span className="size-2.5 rounded-full" style={{ background: REACH_COLORS[i] }} />
+                  {formatNumber(lang, m)} {t("min")}
+                </span>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-fg-3">{t("reachNote")}</p>
+          </>
+        )}
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-surface-3/60 p-1">
+        {MODES.map(({ id, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => {
+              setMode(id);
+              showReach(reach.center, id);
+            }}
+            aria-pressed={reach.mode === id}
+            className={clsx(
+              "flex flex-col items-center gap-0.5 rounded-lg py-2 text-[11px] font-medium transition active:scale-95",
+              reach.mode === id ? "chip-active" : "text-fg-2 hover:text-fg",
+            )}
+          >
+            <Icon size={16} />
+            {t(id as DictKey)}
+          </button>
+        ))}
+      </div>
+
     </div>
   );
 }
