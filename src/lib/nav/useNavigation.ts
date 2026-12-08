@@ -27,7 +27,7 @@ export interface NavProgress {
   arrived: boolean;
 }
 
-interface Prepared {
+export interface Prepared {
   route: Route;
   line: GeoJSON.Feature<GeoJSON.LineString>;
   totalKm: number;

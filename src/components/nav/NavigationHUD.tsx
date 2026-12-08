@@ -1,7 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Clock, Crosshair, Flag, Gauge, Volume2, VolumeX, X } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Clock, Crosshair, Flag, Gauge, LayoutList, Volume2, VolumeX, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import clsx from "clsx";
 import { formatDistance, formatDuration, formatNumber, useT } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { instructionFor, useNavigation } from "@/lib/nav/useNavigation";
 import { hasVoiceFor, speechSupported, stopSpeaking } from "@/lib/nav/voice";
 import { StepIcon } from "../panels/DirectionsPanel";
 import NavCamControls from "./NavCamControls";
+import NavExtras from "./NavExtras";
 
 const noop = () => () => {};
 
@@ -27,6 +28,7 @@ export default function NavigationHUD() {
   const { prepared, progress, following, setFollowing, simSpeed, setSimSpeed, speedKmh } = useNavigation();
   // Zoomed, tilted or turned by hand: Re-centre also puts the usual view back.
   const camMoved = useAppStore((s) => s.navCam.dz !== 0 || s.navCam.pitch !== 66 || s.navCam.rot !== 0);
+  const [more, setMore] = useState(false);
   const banglaVoiceMissing = useSyncExternalStore(
     noop,
     () => lang === "bn" && speechSupported() && !hasVoiceFor("bn"),
@@ -54,6 +56,7 @@ export default function NavigationHUD() {
   return (
     <>
       <NavCamControls />
+      {prepared && <NavExtras open={more} onClose={() => setMore(false)} prepared={prepared} progress={progress} />}
       {/* next maneuver */}
       <div className="absolute inset-x-2 top-[max(0.5rem,env(safe-area-inset-top))] z-40 md:left-4 md:right-auto md:top-4 md:w-[420px]">
         <div className="overflow-hidden rounded-[22px] bg-gradient-to-br from-[#2f5ff0] to-[#5b4ff0] text-white shadow-[0_18px_40px_-14px_rgba(47,95,240,.75)] ring-1 ring-white/10">
@@ -120,26 +123,25 @@ export default function NavigationHUD() {
               style={{ width: `${Math.round(done * 1000) / 10}%` }}
             />
           </div>
-          <div className="flex items-center gap-2 p-3 pt-4">
+          <div className="flex items-center gap-1.5 p-2.5 pt-3.5 md:gap-2 md:p-3 md:pt-4">
             <div className="min-w-0 flex-1 pl-1">
-              <div className="flex items-baseline gap-2">
-                <span className="text-[24px] font-extrabold leading-tight tracking-tight text-emerald-600 dark:text-emerald-400">
-                  {progress ? formatDuration(lang, progress.remainingS) : formatDuration(lang, prepared.route.duration)}
-                </span>
+              <div className="whitespace-nowrap text-[22px] font-extrabold leading-tight tracking-tight text-emerald-600 dark:text-emerald-400 md:text-[24px]">
+                {progress ? formatDuration(lang, progress.remainingS) : formatDuration(lang, prepared.route.duration)}
+              </div>
+              <div className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-fg-2 md:text-[13px]">
                 {eta && (
-                  <span className="flex items-center gap-1 text-[13px] font-semibold text-fg-2">
-                    <Clock size={13} className="shrink-0" />
+                  <span className="flex shrink-0 items-center gap-1 font-semibold">
+                    <Clock size={12} className="shrink-0" />
                     <span className="tabular-nums">{eta}</span>
                   </span>
                 )}
-              </div>
-              <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-fg-2">
+                <span className="size-1 shrink-0 rounded-full bg-fg-3" />
                 <span className="shrink-0">{formatDistance(lang, progress?.remainingM ?? prepared.route.distance)}</span>
                 {destName && (
                   <>
-                    <span className="size-1 shrink-0 rounded-full bg-fg-3" />
-                    <Flag size={12} className="shrink-0 text-rose-500" />
-                    <span className="truncate">{destName}</span>
+                    <span className="hidden size-1 shrink-0 rounded-full bg-fg-3 sm:block" />
+                    <Flag size={12} className="hidden shrink-0 text-rose-500 sm:block" />
+                    <span className="hidden truncate sm:block">{destName}</span>
                   </>
                 )}
               </div>
@@ -148,7 +150,7 @@ export default function NavigationHUD() {
             {(!following || camMoved) && (
               <button
                 onClick={() => setFollowing(true)}
-                className="flex h-12 items-center gap-1.5 rounded-full bg-accent/12 px-3.5 text-sm font-semibold text-accent hover:bg-accent/20 active:scale-95"
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent/12 px-3 md:h-12 md:px-3.5 text-sm font-semibold text-accent hover:bg-accent/20 active:scale-95"
               >
                 <Crosshair size={17} /> <span className="hidden sm:inline">{t("recenter")}</span>
               </button>
@@ -156,19 +158,31 @@ export default function NavigationHUD() {
             {nav.simulate && (
               <button
                 onClick={() => setSimSpeed(simSpeed === 1 ? 4 : simSpeed === 4 ? 10 : 1)}
-                className="flex h-12 items-center gap-1.5 rounded-full bg-surface-3 px-3.5 text-sm font-bold hover:brightness-95 active:scale-95"
+                className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-surface-3 px-3 md:h-12 md:px-3.5 text-sm font-bold hover:brightness-95 active:scale-95"
                 title={t("speedUp")}
               >
                 <Gauge size={16} /> {simSpeed}×
               </button>
             )}
             <button
+              onClick={() => setMore(!more)}
+              className={clsx(
+                "grid size-11 shrink-0 place-items-center rounded-full md:size-12 transition active:scale-95",
+                more ? "bg-accent text-white" : "bg-surface-3 text-fg-2 hover:brightness-95",
+              )}
+              title={lang === "bn" ? "আরও" : "More"}
+              aria-label={lang === "bn" ? "আরও" : "More"}
+              aria-expanded={more}
+            >
+              <LayoutList size={19} />
+            </button>
+            <button
               onClick={() => {
                 if (voiceOn) stopSpeaking();
                 setVoiceOn(!voiceOn);
               }}
               className={clsx(
-                "grid size-12 place-items-center rounded-full transition active:scale-95",
+                "grid size-11 shrink-0 place-items-center rounded-full md:size-12 transition active:scale-95",
                 voiceOn ? "bg-accent/12 text-accent hover:bg-accent/20" : "bg-surface-3 text-fg-3 hover:brightness-95",
               )}
               title={voiceOn ? t("voiceOn") : t("voiceOff")}
@@ -179,10 +193,10 @@ export default function NavigationHUD() {
             </button>
             <button
               onClick={exit}
-              className="flex h-12 items-center gap-1.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-4 text-sm font-bold text-white shadow-[0_8px_20px_-8px_rgba(225,29,72,.8)] hover:brightness-110 active:scale-95"
+              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-gradient-to-br from-rose-500 to-red-600 px-3.5 md:h-12 md:px-4 text-sm font-bold text-white shadow-[0_8px_20px_-8px_rgba(225,29,72,.8)] hover:brightness-110 active:scale-95"
               aria-label={t("exitNav")}
             >
-              <X size={19} strokeWidth={2.6} /> <span className="hidden min-[400px]:inline md:inline">{t("exitNav")}</span>
+              <X size={19} strokeWidth={2.6} /> <span className="hidden sm:inline">{t("exitNav")}</span>
             </button>
           </div>
         </div>
