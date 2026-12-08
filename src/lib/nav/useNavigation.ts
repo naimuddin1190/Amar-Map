@@ -99,6 +99,9 @@ export function instructionFor(lang: Lang, p: Prepared, i: number): string {
   return describeStep(lang, step, i, p.route.steps, stop >= 0 ? stop + 1 : undefined);
 }
 
+/** An angle in degrees as -180..180. */
+const wrap = (deg: number) => ((((deg + 180) % 360) + 360) % 360) - 180;
+
 // Car in the lower part of the screen, road ahead filling the rest.
 const chasePadding = () => ({ top: window.innerHeight * 0.5, bottom: 0, left: 0, right: 0 });
 
@@ -122,6 +125,8 @@ export function useNavigation() {
   const gesture = useRef(false);
   /** The driver's zoom offset already inside camTarget. */
   const appliedDz = useRef(0);
+  /** The driver's turn (degrees from the road direction) already inside camTarget. */
+  const appliedRot = useRef(0);
   const spoken = useRef(new Set<string>());
   const offCount = useRef(0);
   const rerouting = useRef(false);
@@ -200,8 +205,8 @@ export function useNavigation() {
   }, [nav.active, prepared]);
 
   // The driver's own hands on the map, on any device (touch, mouse, trackpad, keys):
-  // - moving the map or turning it clearly: the camera stops following (Re-centre brings it back);
-  // - zooming or tilting: it keeps following at the new zoom and angle.
+  // - moving the map away: the camera stops following (Re-centre brings it back);
+  // - zooming, tilting or turning: it keeps following, at the new zoom, tilt and direction.
   // While a gesture is under way the camera never pulls against it.
   useEffect(() => {
     const map = getMap();
@@ -229,24 +234,24 @@ export function useNavigation() {
     // input event, so wait for the move to end), keep it as the chase camera.
     const onRest = () => {
       if (startBearing === null || fingers.size) return;
-      const turned = Math.abs(((map.getBearing() - startBearing + 540) % 360) - 180);
       startBearing = null;
       busy(false);
       const s = useAppStore.getState();
       if (!s.navFollow) return;
-      // A pinch always turns the map a little; only a real turn stops following.
-      if (turned > 20) {
-        setFollowing(false);
-        return;
-      }
       const t = camTarget.current;
       const base = t ? t.zoom - appliedDz.current : map.getZoom();
       const dz = Math.max(-5, Math.min(2, map.getZoom() - base));
       const pitch = Math.round(Math.max(0, Math.min(75, map.getPitch())));
-      // Keep the camera target in step, so nothing pulls the view back to the old zoom or tilt.
-      if (t) camTarget.current = { ...t, zoom: base + dz, pitch };
+      // Turned by hand: keep that much turn relative to the road. A pinch always
+      // turns the map a little, so a few degrees count as none.
+      const road = t ? t.bearing - appliedRot.current : map.getBearing();
+      let rot = wrap(map.getBearing() - road);
+      if (Math.abs(rot) < 6) rot = 0;
+      // Keep the camera target in step, so nothing pulls the view back.
+      if (t) camTarget.current = { ...t, zoom: base + dz, pitch, bearing: road + rot };
       appliedDz.current = dz;
-      s.setNavCam({ dz, pitch });
+      appliedRot.current = rot;
+      s.setNavCam({ dz, pitch, rot });
     };
     const onDragEnd = (e: { originalEvent?: unknown }) => user(e) && busy(false);
     // Any camera move cancels a gesture still being recognised, so hold the camera
@@ -296,8 +301,10 @@ export function useNavigation() {
     const t = camTarget.current;
     if (!nav.active || !following || !t || gesture.current) return;
     const base = t.zoom - appliedDz.current;
+    const road = t.bearing - appliedRot.current;
     appliedDz.current = navCam.dz;
-    camTarget.current = { ...t, zoom: base + navCam.dz, pitch: navCam.pitch };
+    appliedRot.current = navCam.rot;
+    camTarget.current = { ...t, zoom: base + navCam.dz, pitch: navCam.pitch, bearing: road + navCam.rot };
     getMap()?.easeTo({ ...camTarget.current, padding: chasePadding(), duration: 400 });
   }, [navCam, nav.active, following]);
 
@@ -413,9 +420,10 @@ export function useNavigation() {
       // Chase camera: low and behind the car, looking down the road.
       const cam = s.navCam;
       appliedDz.current = cam.dz;
+      appliedRot.current = cam.rot;
       camTarget.current = {
         center: pt,
-        bearing: brg,
+        bearing: brg + cam.rot,
         pitch: cam.pitch,
         zoom: (mode === "walk" ? 19.8 : distToStep < 150 ? 19.6 : 19.2) + cam.dz,
       };

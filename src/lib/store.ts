@@ -18,7 +18,7 @@ import type {
 } from "./types";
 
 /** Chase camera defaults: no extra zoom, low behind the car. */
-export const NAV_CAM = { dz: 0, pitch: 66 };
+export const NAV_CAM = { dz: 0, pitch: 66, rot: 0 };
 
 export interface AppUser {
   uid: string;
@@ -129,8 +129,8 @@ interface AppState {
   /** Re-centring also puts the chase camera's zoom and tilt back. */
   setNavFollow: (v: boolean) => void;
   /** The driver's own zoom (added to the automatic one) and tilt for the chase camera. */
-  navCam: { dz: number; pitch: number };
-  setNavCam: (c: Partial<{ dz: number; pitch: number }>) => void;
+  navCam: { dz: number; pitch: number; rot: number };
+  setNavCam: (c: Partial<{ dz: number; pitch: number; rot: number }>) => void;
   /** Phone bottom sheet pulled up to full height (map controls step aside). */
   sheetFull: boolean;
   /** Where the nav car is drawn: snapped onto the route when close to it. */

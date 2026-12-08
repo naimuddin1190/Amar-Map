@@ -25,6 +25,8 @@ export default function NavigationHUD() {
     return d && !d.isMyLocation ? d.name : "";
   });
   const { prepared, progress, following, setFollowing, simSpeed, setSimSpeed, speedKmh } = useNavigation();
+  // Zoomed, tilted or turned by hand: Re-centre also puts the usual view back.
+  const camMoved = useAppStore((s) => s.navCam.dz !== 0 || s.navCam.pitch !== 66 || s.navCam.rot !== 0);
   const banglaVoiceMissing = useSyncExternalStore(
     noop,
     () => lang === "bn" && speechSupported() && !hasVoiceFor("bn"),
@@ -143,7 +145,7 @@ export default function NavigationHUD() {
               </div>
             </div>
 
-            {!following && (
+            {(!following || camMoved) && (
               <button
                 onClick={() => setFollowing(true)}
                 className="flex h-12 items-center gap-1.5 rounded-full bg-accent/12 px-3.5 text-sm font-semibold text-accent hover:bg-accent/20 active:scale-95"

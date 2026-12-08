@@ -12,8 +12,8 @@ const TILTS = [66, 45, 0];
 
 /**
  * Zoom, tilt and turn buttons while navigating, for mice and for anyone who
- * would rather tap than pinch. Following the car, they change the chase
- * camera; once the map has been moved away, they work the map directly.
+ * would rather tap than pinch. Following the car, they set the chase camera
+ * (kept until Re-centre); once the map has been moved away, they work the map directly.
  */
 export default function NavCamControls() {
   const t = useT();
@@ -37,10 +37,13 @@ export default function NavCamControls() {
     else getMap()?.easeTo({ pitch: next, duration: 400 });
   };
   const turn = (deg: number) => {
-    const map = getMap();
-    if (!map) return;
     haptic(10);
-    map.easeTo({ bearing: map.getBearing() + deg, duration: 350 });
+    if (following) {
+      setNavCam({ rot: ((((cam.rot + deg + 180) % 360) + 360) % 360) - 180 });
+      return;
+    }
+    const map = getMap();
+    map?.easeTo({ bearing: map.getBearing() + deg, duration: 350 });
   };
   const flat = (following ? cam.pitch : 66) < 10;
 
@@ -57,17 +60,14 @@ export default function NavCamControls() {
       <button onClick={tilt} className={clsx(btn, "text-[13px] font-bold")} title={t("toggle3d")} aria-label={t("toggle3d")}>
         {flat ? "2D" : "3D"}
       </button>
-      {/* Turning the map leaves the chase camera, which always faces the road. */}
-      {!following && (
-        <>
+      <>
           <button onClick={() => turn(-30)} className={btn} title={bn ? "বাঁয়ে ঘোরান" : "Turn left"} aria-label={bn ? "বাঁয়ে ঘোরান" : "Turn left"}>
             <RotateCcw size={18} />
           </button>
           <button onClick={() => turn(30)} className={btn} title={bn ? "ডানে ঘোরান" : "Turn right"} aria-label={bn ? "ডানে ঘোরান" : "Turn right"}>
             <RotateCw size={18} />
           </button>
-        </>
-      )}
+      </>
     </div>
   );
 }
