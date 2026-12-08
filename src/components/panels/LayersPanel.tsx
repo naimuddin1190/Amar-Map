@@ -9,6 +9,7 @@ import type { Basemap } from "@/lib/types";
 import { BD_BOUNDS } from "@/lib/geo/client";
 
 const STYLES: { id: Basemap; label: DictKey; swatch: string }[] = [
+  { id: "satellite", label: "styleSatellite", swatch: "linear-gradient(135deg,#2f4a2a,#5f6f3c 45%,#8a7f5c 70%,#3c5f7a)" },
   { id: "auto", label: "styleAuto", swatch: "linear-gradient(135deg,#0d1321 50%,#e9eef6 50%)" },
   { id: "streets", label: "styleStreets", swatch: "linear-gradient(135deg,#f6efe3,#cfe3c4 60%,#a7cbe8)" },
   { id: "light", label: "styleLight", swatch: "linear-gradient(135deg,#ffffff,#e5e7eb)" },
@@ -52,7 +53,7 @@ export default function LayersPanel() {
 
       <div>
         <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-fg-3">{t("basemap")}</h3>
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {STYLES.map((s) => (
             <button
               key={s.id}

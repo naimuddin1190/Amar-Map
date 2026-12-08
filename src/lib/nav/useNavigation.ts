@@ -67,6 +67,8 @@ export function instructionFor(lang: Lang, p: Prepared, i: number): string {
   return describeStep(lang, step, i, p.route.steps, stop >= 0 ? stop + 1 : undefined);
 }
 
+const chasePadding = () => ({ top: window.innerHeight * 0.42, bottom: 0, left: 0, right: 0 });
+
 export function useNavigation() {
   const nav = useAppStore((s) => s.nav);
   const route = useAppStore((s) => s.routes[s.activeRoute]);
@@ -82,6 +84,7 @@ export function useNavigation() {
     simSpeedRef.current = simSpeed;
   }, [simSpeed]);
 
+  const camTarget = useRef<{ center: [number, number]; bearing: number; pitch: number; zoom: number } | null>(null);
   const spoken = useRef(new Set<string>());
   const offCount = useRef(0);
   const rerouting = useRef(false);
@@ -137,8 +140,10 @@ export function useNavigation() {
       if (e.originalEvent) setFollowing(false);
     };
     map.on("dragstart", off);
+    map.on("zoomstart", off);
     return () => {
       map.off("dragstart", off);
+      map.off("zoomstart", off);
     };
   }, [nav.active, setFollowing]);
 
@@ -166,6 +171,29 @@ export function useNavigation() {
       lock?.release().catch(() => {});
     };
   }, [nav.active]);
+
+  // Standing still sends no new GPS fixes, so if anything else moved the camera
+  // (a route fit, the sheet closing) it would stay off the car. Put it back.
+  useEffect(() => {
+    if (!nav.active || !following) return;
+    const id = setInterval(() => {
+      const map = getMap();
+      const t = camTarget.current;
+      if (!map || !t || map.isMoving()) return;
+      const p = map.project(t.center);
+      const want = map.project(map.getCenter());
+      const pad = chasePadding();
+      const off =
+        Math.hypot(p.x - want.x, p.y - want.y) > 24 ||
+        Math.abs((map.getPadding().top ?? 0) - pad.top) > 20 ||
+        Math.abs(map.getZoom() - t.zoom) > 0.4 ||
+        Math.abs(map.getPitch() - t.pitch) > 8;
+      if (off) {
+        map.easeTo({ ...t, padding: pad, duration: 800 });
+      }
+    }, 1200);
+    return () => clearInterval(id);
+  }, [nav.active, following]);
 
   // Leaving navigation: hush, and drop the chase camera's offset and steep tilt.
   const wasActive = useRef(false);
@@ -232,14 +260,17 @@ export function useNavigation() {
       const b = along(prepared.line, aheadKm).geometry.coordinates;
       const brg = arrived ? getMap()?.getBearing() ?? 0 : bearing(a, b);
       // Chase camera: low and behind the car, looking down the road.
-      getMap()?.easeTo({
+      camTarget.current = {
         center: pt,
         bearing: brg,
         pitch: 68,
         zoom: mode === "walk" ? 19.2 : distToStep < 150 ? 19 : 18.6,
+      };
+      getMap()?.easeTo({
+        ...camTarget.current,
         duration: nav.simulate ? 260 : 900,
         easing: (x) => x,
-        padding: { top: window.innerHeight * 0.42, bottom: 0, left: 0, right: 0 },
+        padding: chasePadding(),
       });
     }
     // Grey out the part of the route already driven.

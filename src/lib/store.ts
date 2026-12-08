@@ -169,7 +169,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       lang: "bn",
       theme: "dark",
-      basemap: "auto",
+      basemap: "satellite",
       buildings3d: true,
       terrain: false,
       bdHighlight: true,
@@ -304,7 +304,13 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: "amarmap-prefs",
-      version: 1,
+      version: 2,
+      // v2: the satellite map became the default; move anyone still on "auto" to it.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as { basemap?: Basemap };
+        if (version < 2 && (!p.basemap || p.basemap === "auto")) p.basemap = "satellite";
+        return p as never;
+      },
       partialize: (s) => ({
         lang: s.lang,
         theme: s.theme,

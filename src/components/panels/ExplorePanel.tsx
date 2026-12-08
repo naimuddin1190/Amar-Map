@@ -95,9 +95,18 @@ export default function ExplorePanel() {
       {selected ? (
         <PlaceCard place={selected} onClose={() => selectPlace(null)} />
       ) : (
-        <div className="px-1 pt-1">
-          <h2 className="text-lg font-semibold">{t("welcomeTitle")}</h2>
-          <p className="mt-1 text-sm text-fg-2">{t("welcomeBody")}</p>
+        <div className="flex items-start gap-3 px-1 pt-1">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold">{t("welcomeTitle")}</h2>
+            <p className="mt-1 text-sm text-fg-2">{t("welcomeBody")}</p>
+          </div>
+          <button
+            onClick={() => useAppStore.getState().setPanelOpen(false)}
+            className="-mr-1 -mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-full text-fg-3 transition hover:bg-surface-3 hover:text-fg active:scale-95"
+            aria-label={t("close")}
+          >
+            <X size={20} />
+          </button>
         </div>
       )}
 

@@ -3,9 +3,15 @@ import type { Basemap, Lang, ThemeMode } from "@/lib/types";
 
 const OFM = "https://tiles.openfreemap.org/styles";
 
+/** The satellite map is the streets style with imagery underneath; the hash only marks it
+ *  (it is never sent to the server) so switching to and from it reloads the style. */
+const SAT_MARK = "#satellite";
+
 export function styleUrl(basemap: Basemap, theme: ThemeMode): string {
   const b = basemap === "auto" ? (theme === "dark" ? "dark" : "streets") : basemap;
   switch (b) {
+    case "satellite":
+      return `${OFM}/liberty${SAT_MARK}`;
     case "dark":
       return `${OFM}/dark`;
     case "light":
@@ -13,6 +19,45 @@ export function styleUrl(basemap: Basemap, theme: ThemeMode): string {
     default:
       return `${OFM}/liberty`;
   }
+}
+
+export const isSatelliteStyle = (url: string) => url.endsWith(SAT_MARK);
+
+const SAT_HIDE_TYPES = new Set(["fill", "raster", "hillshade"]);
+
+/**
+ * Esri World Imagery under the streets style's roads and labels (a "hybrid" map).
+ * Land, water and flat building fills are hidden so the photo shows through, roads
+ * are softened, and 3D buildings turn translucent so rooftops stay visible.
+ */
+export function applySatellite(map: MLMap) {
+  if (map.getSource("am-sat")) return;
+  map.addSource("am-sat", {
+    type: "raster",
+    tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+    tileSize: 256,
+    maxzoom: 19,
+    attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+  });
+  const layers = map.getStyle().layers ?? [];
+  const firstAbove = layers.find((l) => l.type !== "background")?.id;
+  map.addLayer({ id: "am-sat", type: "raster", source: "am-sat", paint: { "raster-fade-duration": 150 } }, firstAbove);
+  for (const l of layers) {
+    if (l.id === "am-sat") continue;
+    const srcLayer = (l as { "source-layer"?: string })["source-layer"];
+    if (SAT_HIDE_TYPES.has(l.type) || (l.type === "line" && (srcLayer === "waterway" || srcLayer === "park"))) {
+      map.setLayoutProperty(l.id, "visibility", "none");
+    } else if (l.type === "line" && srcLayer === "transportation") {
+      map.setPaintProperty(l.id, "line-opacity", l.id.includes("casing") ? 0.25 : 0.6);
+    }
+  }
+}
+
+/** Keeps 3D buildings see-through on the satellite map. */
+export function tintBuildingsForSatellite(map: MLMap) {
+  if (!map.getLayer("am-buildings-3d")) return;
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", 0.55);
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-color", "#f1ede4");
 }
 
 export function isDarkStyle(basemap: Basemap, theme: ThemeMode) {
@@ -91,7 +136,8 @@ const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 5, ["*", 0.15, ["co
 export function setBuildingsNavMode(map: MLMap, nav: boolean, dark: boolean) {
   if (!map.getLayer("am-buildings-3d")) return;
   map.setPaintProperty("am-buildings-3d", "fill-extrusion-height", nav ? BUILDING_HEIGHT_NAV : BUILDING_HEIGHT);
-  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.8 : dark ? 0.9 : 0.85);
+  const idle = map.getSource("am-sat") ? 0.55 : dark ? 0.9 : 0.85;
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.8 : idle);
 }
 
 /** Our own extruded buildings, tinted to fit the theme. */

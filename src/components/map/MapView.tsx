@@ -22,11 +22,15 @@ import {
   animateCountryPulse,
   applyTerrain,
   isDarkStyle,
+  isSatelliteStyle,
+  applySatellite,
+  tintBuildingsForSatellite,
   styleUrl,
 } from "@/lib/map/styles";
 import { BD_BOUNDS, DHAKA, reverseGeocode } from "@/lib/geo/client";
 import { formatDuration, translate } from "@/lib/i18n";
-import type { Place } from "@/lib/types";
+import type { LngLat, Place } from "@/lib/types";
+import { lastKnownLocation, locateMe } from "@/lib/hooks";
 import { measureFeatures } from "../panels/MeasurePanel";
 
 import bangladesh from "@/data/bangladesh.json";
@@ -221,6 +225,7 @@ export default function MapView() {
   const panel = useAppStore((s) => s.panel);
   const bdHighlight = useAppStore((s) => s.bdHighlight);
   const navigating = useAppStore((s) => s.nav.active);
+  const travelMode = useAppStore((s) => s.mode);
 
   const dark = isDarkStyle(basemap, theme);
   const url = styleUrl(basemap, theme);
@@ -231,19 +236,26 @@ export default function MapView() {
     const s = useAppStore.getState();
     const initialUrl = styleUrl(s.basemap, s.theme);
     currentStyle.current = initialUrl;
-    // A shared link (#map=zoom/lat/lng/...) decides the starting view; otherwise Dhaka.
+    // A shared link (#map=zoom/lat/lng/...) decides the starting view; otherwise the
+    // user's own location (last fix right away, then a fresh GPS fix), else Dhaka.
     // React StrictMode mounts twice in dev and MapLibre clears the hash when the
     // first map is removed, so restore the link the page was opened with.
     if (!/[#&]map=/.test(window.location.hash) && /[#&]map=/.test(INITIAL_HASH)) {
       history.replaceState(history.state, "", INITIAL_HASH);
     }
-    const fromHash = /[#&]map=/.test(window.location.hash);
-    const playIntro = !fromHash && !sessionStorage.getItem("am-intro");
+    // Judge by the address the page was opened with: in dev the first (StrictMode) map
+    // already wrote its own view into the hash.
+    const fromHash = /[#&]map=/.test(INITIAL_HASH);
+    const last = fromHash ? null : lastKnownLocation();
+    const playIntro = !fromHash && !last && !sessionStorage.getItem("am-intro");
+    const lastView = last ? { ...DHAKA_VIEW(s.buildings3d), center: [last.lng, last.lat] as LngLat, zoom: 15 } : null;
     const map = new maplibregl.Map({
       container: container.current,
       style: initialUrl,
       // First visit in a session opens on all of Bangladesh, then flies to Dhaka.
-      ...(fromHash ? {} : playIntro ? { bounds: BD_BOUNDS, fitBoundsOptions: { padding: 40 } } : DHAKA_VIEW(s.buildings3d)),
+      ...(fromHash
+        ? {}
+        : lastView ?? (playIntro ? { bounds: BD_BOUNDS, fitBoundsOptions: { padding: 40 } } : DHAKA_VIEW(s.buildings3d))),
       maxPitch: 75,
       attributionControl: false,
       hash: "map",
@@ -255,16 +267,35 @@ export default function MapView() {
       styleReady.current = true;
       setStyleTick((t) => t + 1);
     });
-    map.once("load", () => {
-      setMapReady(true);
-      if (playIntro) {
-        sessionStorage.setItem("am-intro", "1");
+    map.once("load", () => setMapReady(true));
+    // Ask for GPS straight away (not after every tile has loaded, which can take a
+    // while on a slow phone) and fly there; Dhaka only if there is no fix at all.
+    if (!fromHash) {
+      if (playIntro) sessionStorage.setItem("am-intro", "1");
+      const started = performance.now();
+      locateMe({ fly: false, quiet: true }).then((u) => {
+        if (mapRef.current !== map) return;
+        const tilt = useAppStore.getState().buildings3d;
+        // Let the country view show for a moment on a first visit before flying in.
+        const wait = playIntro ? Math.max(0, 1400 - (performance.now() - started)) : 0;
         setTimeout(() => {
           if (mapRef.current !== map) return;
-          map.flyTo({ ...DHAKA_VIEW(useAppStore.getState().buildings3d), duration: 5200, curve: 1.5, essential: true });
-        }, 1600);
-      }
-    });
+          if (u) {
+            map.flyTo({
+              ...DHAKA_VIEW(tilt),
+              center: [u.lng, u.lat],
+              zoom: 16,
+              padding: mapPadding(),
+              duration: playIntro ? 4200 : 1600,
+              curve: 1.5,
+              essential: true,
+            });
+          } else if (!last) {
+            map.flyTo({ ...DHAKA_VIEW(tilt), duration: playIntro ? 5200 : 1200, curve: 1.5, essential: true });
+          }
+        }, wait);
+      });
+    }
     const stopPulse = animateCountryPulse(map);
 
     map.on("click", "am-route-alt", (e) => {
@@ -309,8 +340,11 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady.current) return;
+    const sat = isSatelliteStyle(currentStyle.current);
+    if (sat) applySatellite(map);
     applyTerrain(map, terrain, dark);
     applyBuildings3d(map, buildings3d, dark);
+    if (sat) tintBuildingsForSatellite(map);
     ensureOverlayLayers(map, dark);
   }, [styleTick, buildings3d, terrain, dark]);
 
@@ -556,7 +590,11 @@ export default function MapView() {
     // Buildings step back while driving so the route stays the hero.
     setBuildingsNavMode(map, navigating, dark);
     if (navigating) {
-      carLayer.current ??= createCarLayer("am-car", (lng, lat) => ring.current?.setLngLat([lng, lat]));
+      carLayer.current ??= createCarLayer(
+        "am-car",
+        (lng, lat) => ring.current?.setLngLat([lng, lat]),
+        useAppStore.getState().mode,
+      );
       if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
       map.setLayoutProperty("am-route-arrows", "visibility", "visible");
       if (!ring.current) {
@@ -577,6 +615,11 @@ export default function MapView() {
       map.setPaintProperty("am-route-line", "line-gradient", ROUTE_GRADIENT);
     }
   }, [navigating, styleTick, dark]);
+
+  // Car, motorbike, bicycle or a walker, matching the travel mode.
+  useEffect(() => {
+    if (navigating) carLayer.current?.setKind(travelMode);
+  }, [travelMode, navigating, styleTick]);
 
   useEffect(() => {
     if (!navigating || !navPose || !carLayer.current) return;

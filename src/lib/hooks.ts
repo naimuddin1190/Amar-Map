@@ -45,11 +45,25 @@ export function useRouting() {
 
 let watchId: number | null = null;
 
-/** Starts live GPS (once) and flies to the first fix. */
-export function locateMe(opts: { fly?: boolean } = { fly: true }): Promise<{ lng: number; lat: number } | null> {
+const LAST_FIX_KEY = "am-last-fix";
+
+/** The last GPS fix from an earlier visit, so the map can open near the user straight away. */
+export function lastKnownLocation(): { lng: number; lat: number } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(LAST_FIX_KEY) || "null");
+    return v && Number.isFinite(v.lng) && Number.isFinite(v.lat) ? { lng: v.lng, lat: v.lat } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Starts live GPS (once) and flies to the first fix. `quiet` skips the error toast. */
+export function locateMe(
+  opts: { fly?: boolean; quiet?: boolean } = { fly: true },
+): Promise<{ lng: number; lat: number } | null> {
   const s = useAppStore.getState();
   if (!("geolocation" in navigator)) {
-    s.showToast(translate(s.lang, "locationUnavailable"));
+    if (!opts.quiet) s.showToast(translate(s.lang, "locationUnavailable"));
     return Promise.resolve(null);
   }
   if (s.userLocation && watchId !== null) {
@@ -74,6 +88,9 @@ export function locateMe(opts: { fly?: boolean } = { fly: true }): Promise<{ lng
         if (first) {
           first = false;
           st.setLocating(false);
+          try {
+            localStorage.setItem(LAST_FIX_KEY, JSON.stringify({ lng: u.lng, lat: u.lat }));
+          } catch {}
           if (opts.fly) flyTo(u.lng, u.lat, 16);
           resolve(u);
         }
@@ -81,7 +98,8 @@ export function locateMe(opts: { fly?: boolean } = { fly: true }): Promise<{ lng
       (err) => {
         const st = useAppStore.getState();
         st.setLocating(false);
-        st.showToast(translate(st.lang, err.code === err.PERMISSION_DENIED ? "locationDenied" : "locationUnavailable"));
+        if (!opts.quiet)
+          st.showToast(translate(st.lang, err.code === err.PERMISSION_DENIED ? "locationDenied" : "locationUnavailable"));
         if (watchId !== null) navigator.geolocation.clearWatch(watchId);
         watchId = null;
         resolve(null);
