@@ -158,6 +158,10 @@ const en = {
   bdHighlight: "Highlight Bangladesh",
   bdHighlightHint: "Glowing border, the rest of the world dimmed",
   showBangladesh: "See all of Bangladesh",
+  lane_keepLeft: "Keep to the left lane",
+  lane_keepRight: "Keep to the right lane",
+  lane_follow: "Use the highlighted lanes",
+  kmh: "km/h",
 };
 
 export type DictKey = keyof typeof en;
@@ -317,6 +321,10 @@ const bn: Record<DictKey, string> = {
   bdHighlight: "বাংলাদেশ হাইলাইট",
   bdHighlightHint: "উজ্জ্বল সীমানা, বাকি পৃথিবী একটু আবছা",
   showBangladesh: "পুরো বাংলাদেশ দেখুন",
+  lane_keepLeft: "বাম লেনে থাকুন",
+  lane_keepRight: "ডান লেনে থাকুন",
+  lane_follow: "চিহ্নিত লেন ধরুন",
+  kmh: "কিমি/ঘ",
 };
 
 export const dictionaries: Record<"bn" | "en", Record<DictKey, string>> = { en, bn };

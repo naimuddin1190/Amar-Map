@@ -18,6 +18,7 @@ interface OsrmStep {
   distance: number;
   duration: number;
   maneuver: { type: string; modifier?: string; exit?: number; location: LngLat };
+  intersections?: { lanes?: { indications: string[]; valid: boolean }[] }[];
 }
 interface OsrmRoute {
   distance: number;
@@ -75,6 +76,7 @@ export async function POST(req: NextRequest) {
           exit: s.maneuver.exit,
           location: s.maneuver.location,
           road: s.name || s.ref || "",
+          lanes: s.intersections?.[0]?.lanes,
           distance: s.distance,
           duration: s.duration,
         })),

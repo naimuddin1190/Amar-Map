@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import maplibregl, { type GeoJSONSource, type Map as MLMap, type MapMouseEvent } from "maplibre-gl";
+import maplibregl, {
+  type GeoJSONSource,
+  type Map as MLMap,
+  type MapMouseEvent,
+} from "maplibre-gl";
+import { createCarLayer, type CarLayer } from "@/lib/map/car3d";
 import { along, bbox, circle, length } from "@turf/turf";
 import { useAppStore } from "@/lib/store";
 import { setMapInstance } from "@/lib/map/instance";
@@ -9,6 +14,7 @@ import {
   applyBuildings3d,
   applyLabelLanguage,
   applyMidnightTint,
+  ROUTE_GRADIENT,
   applyCountryHighlight,
   animateCountryPulse,
   applyTerrain,
@@ -122,10 +128,49 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 10],
-        "line-gradient": ["interpolate", ["linear"], ["line-progress"], 0, "#10b981", 0.5, "#3b82f6", 1, "#6366f1"],
+        "line-gradient": ROUTE_GRADIENT,
       },
     });
   }
+  if (!map.hasImage("am-chevron")) map.addImage("am-chevron", chevronImage(), { pixelRatio: 2 });
+  if (!map.getLayer("am-route-arrows")) {
+    map.addLayer({
+      id: "am-route-arrows",
+      type: "symbol",
+      source: "am-routes",
+      filter: ["==", ["get", "active"], true],
+      layout: {
+        visibility: "none",
+        "symbol-placement": "line",
+        "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 14, 60, 19, 110],
+        "icon-image": "am-chevron",
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 19, 0.9],
+        "icon-rotation-alignment": "map",
+        "icon-pitch-alignment": "map",
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
+      paint: { "icon-opacity": 0.9 },
+    });
+  }
+}
+
+/** White chevron pointing along the line (drawn once on a canvas). */
+function chevronImage(): ImageData {
+  const size = 48;
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const g = c.getContext("2d")!;
+  g.strokeStyle = "rgba(255,255,255,0.95)";
+  g.lineWidth = 7;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.beginPath();
+  g.moveTo(16, 10);
+  g.lineTo(32, 24);
+  g.lineTo(16, 38);
+  g.stroke();
+  return g.getImageData(0, 0, size, size);
 }
 
 export default function MapView() {
@@ -427,6 +472,8 @@ export default function MapView() {
     } else {
       userMarker.current.setLngLat([userLocation.lng, userLocation.lat]);
     }
+    // While navigating, the 3D car stands in for the blue dot.
+    userMarker.current.getElement().style.visibility = navigating ? "hidden" : "visible";
     const cone = userMarker.current.getElement().querySelector<HTMLElement>(".am-me-cone");
     if (cone) {
       cone.style.display = userLocation.heading === null ? "none" : "block";
@@ -436,10 +483,51 @@ export default function MapView() {
       ensureOverlayLayers(map, dark);
       const acc = Math.min(userLocation.accuracy, 2000);
       (map.getSource("am-accuracy") as GeoJSONSource).setData(
-        circle([userLocation.lng, userLocation.lat], acc / 1000, { steps: 48 }),
+        navigating ? EMPTY : circle([userLocation.lng, userLocation.lat], acc / 1000, { steps: 48 }),
       );
     }
-  }, [userLocation, styleTick, dark]);
+  }, [userLocation, styleTick, dark, navigating]);
+
+  // ---- 3D car, compass ring and route arrows while navigating ----
+  const carLayer = useRef<CarLayer | null>(null);
+  const ring = useRef<maplibregl.Marker | null>(null);
+  const lastHeading = useRef(0);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleReady.current) return;
+    ensureOverlayLayers(map, dark);
+    if (navigating) {
+      carLayer.current ??= createCarLayer("am-car", (lng, lat) => ring.current?.setLngLat([lng, lat]));
+      if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
+      map.setLayoutProperty("am-route-arrows", "visibility", "visible");
+      if (!ring.current) {
+        ring.current = new maplibregl.Marker({
+          element: el("am-ring", compassRingSvg(useAppStore.getState().lang)),
+          pitchAlignment: "map",
+          rotationAlignment: "map",
+        })
+          .setLngLat(map.getCenter())
+          .addTo(map);
+      }
+    } else {
+      if (map.getLayer("am-car")) map.removeLayer("am-car");
+      carLayer.current = null;
+      ring.current?.remove();
+      ring.current = null;
+      map.setLayoutProperty("am-route-arrows", "visibility", "none");
+      map.setPaintProperty("am-route-line", "line-gradient", ROUTE_GRADIENT);
+    }
+  }, [navigating, styleTick, dark]);
+
+  useEffect(() => {
+    if (!navigating || !userLocation || !carLayer.current) return;
+    if (userLocation.heading !== null) lastHeading.current = userLocation.heading;
+    carLayer.current.setPose(userLocation.lng, userLocation.lat, lastHeading.current);
+    if (!ring.current?.getElement().dataset.placed) {
+      ring.current?.setLngLat([userLocation.lng, userLocation.lat]);
+      if (ring.current) ring.current.getElement().dataset.placed = "1";
+    }
+  }, [userLocation, navigating]);
 
   // MapLibre sets position:relative on its container, so it lives inside an absolute wrapper.
   return (
@@ -447,6 +535,14 @@ export default function MapView() {
       <div ref={container} className="h-full w-full" aria-label="map" role="application" />
     </div>
   );
+}
+
+/** Flat ring around the car with compass letters; lies on the map and points north. */
+function compassRingSvg(lang: "bn" | "en") {
+  const [n, e, s, w] = lang === "bn" ? ["উ", "পূ", "দ", "প"] : ["N", "E", "S", "W"];
+  const label = (x: number, y: number, t: string, hot = false) =>
+    `<g transform="translate(${x} ${y})"><circle r="15" fill="${hot ? "#ef4444" : "rgba(10,16,32,.85)"}" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="var(--font-bangla),sans-serif">${t}</text></g>`;
+  return `<svg width="240" height="240" viewBox="0 0 240 240"><circle cx="120" cy="120" r="96" fill="rgba(34,211,238,.06)" stroke="rgba(148,197,255,.55)" stroke-width="2" stroke-dasharray="4 7"/>${label(120, 24, n, true)}${label(216, 120, e)}${label(120, 216, s)}${label(24, 120, w)}</svg>`;
 }
 
 /** Map click: pick a point (directions) or inspect a place (explore). */

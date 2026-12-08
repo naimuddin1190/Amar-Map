@@ -20,6 +20,8 @@ export interface UserLocation {
   heading: number | null;
   /** When this fix was taken (ms since epoch). */
   time: number;
+  /** Metres per second, when known. */
+  speed?: number | null;
 }
 
 interface AppState {

@@ -3,7 +3,9 @@
 import { useSyncExternalStore } from "react";
 import { Crosshair, Flag, Gauge, Volume2, VolumeX, X } from "lucide-react";
 import { useAppStore } from "@/lib/store";
-import { formatDistance, formatDuration, useT } from "@/lib/i18n";
+import clsx from "clsx";
+import { formatDistance, formatDuration, formatNumber, useT } from "@/lib/i18n";
+import { laneGuide } from "@/lib/nav/lanes";
 import { instructionFor, useNavigation } from "@/lib/nav/useNavigation";
 import { hasVoiceFor, speechSupported, stopSpeaking } from "@/lib/nav/voice";
 import { StepIcon } from "../panels/DirectionsPanel";
@@ -17,7 +19,7 @@ export default function NavigationHUD() {
   const voiceOn = useAppStore((s) => s.voiceOn);
   const setVoiceOn = useAppStore((s) => s.setVoiceOn);
   const stopNav = useAppStore((s) => s.stopNav);
-  const { prepared, progress, following, setFollowing, simSpeed, setSimSpeed } = useNavigation();
+  const { prepared, progress, following, setFollowing, simSpeed, setSimSpeed, speedKmh } = useNavigation();
   const banglaVoiceMissing = useSyncExternalStore(
     noop,
     () => lang === "bn" && speechSupported() && !hasVoiceFor("bn"),
@@ -28,6 +30,8 @@ export default function NavigationHUD() {
 
   const step = progress ? prepared.route.steps[progress.stepIndex] : prepared.route.steps[0];
   const next = progress ? prepared.route.steps[progress.stepIndex + 1] : undefined;
+  const lanes = progress ? laneGuide(step, progress.distToStep) : null;
+  const done = progress ? 1 - progress.remainingM / Math.max(1, prepared.route.distance) : 0;
   const eta = progress
     ? new Date(progress.etaMs).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-US", {
         hour: "numeric",
@@ -60,6 +64,22 @@ export default function NavigationHUD() {
               )}
             </div>
           </div>
+          {lanes && !progress?.arrived && (
+            <div className="flex items-center gap-2 border-t border-line px-3 py-2">
+              {lanes.lanes.map((l, i) => (
+                <span
+                  key={i}
+                  className={clsx(
+                    "grid h-10 w-11 place-items-center rounded-lg transition",
+                    l.active ? "bg-cyan-400 text-slate-950 shadow-[0_0_18px_rgba(34,211,238,.6)]" : "bg-surface-3 text-fg-3",
+                  )}
+                >
+                  <StepIcon step={{ ...step, type: "turn", modifier: l.dir === "none" ? "straight" : l.dir }} size={20} />
+                </span>
+              ))}
+              <span className="ml-1 text-sm font-semibold text-cyan-500 dark:text-cyan-300">{t(lanes.hint)}</span>
+            </div>
+          )}
           {next && !progress?.arrived && (
             <div className="flex items-center gap-2 border-t border-line bg-surface-2 px-4 py-1.5 text-xs text-fg-2">
               <span className="font-semibold">{t("thenText")}</span>
@@ -73,9 +93,25 @@ export default function NavigationHUD() {
         )}
       </div>
 
+      {/* current speed */}
+      {speedKmh !== null && (
+        <div className="glass absolute bottom-28 left-3 z-40 grid size-20 place-items-center rounded-full md:bottom-8 md:left-6">
+          <div className="text-center leading-none">
+            <div className="text-2xl font-bold">{formatNumber(lang, speedKmh, 0)}</div>
+            <div className="mt-1 text-[10px] text-fg-3">{t("kmh")}</div>
+          </div>
+        </div>
+      )}
+
       {/* trip summary + controls */}
       <div className="absolute inset-x-2 bottom-2 z-40 pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-6 md:left-1/2 md:w-[560px] md:-translate-x-1/2">
-        <div className="glass flex items-center gap-3 rounded-2xl p-3">
+        <div className="glass relative flex items-center gap-3 overflow-hidden rounded-2xl p-3">
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-surface-3">
+            <div
+              className="h-full bg-gradient-to-r from-accent to-cyan-400 transition-[width] duration-500"
+              style={{ width: `${Math.round(done * 1000) / 10}%` }}
+            />
+          </div>
           <div className="min-w-0 flex-1 pl-1">
             <div className="text-xl font-bold text-ok">
               {progress ? formatDuration(lang, progress.remainingS) : formatDuration(lang, prepared.route.duration)}

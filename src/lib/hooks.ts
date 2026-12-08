@@ -67,6 +67,7 @@ export function locateMe(opts: { fly?: boolean } = { fly: true }): Promise<{ lng
           accuracy: pos.coords.accuracy,
           heading: pos.coords.heading !== null && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : null,
           time: pos.timestamp,
+          speed: pos.coords.speed,
         };
         const st = useAppStore.getState();
         st.setUserLocation(u);

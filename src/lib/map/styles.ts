@@ -314,3 +314,22 @@ export function applyTerrain(map: MLMap, on: boolean, dark: boolean) {
   map.setLayoutProperty("am-hillshade", "visibility", on ? "visible" : "none");
   map.setTerrain(on ? { source: "am-dem", exaggeration: 1.5 } : null);
 }
+
+export const ROUTE_GRADIENT: ExpressionSpecification = [
+  "interpolate",
+  ["linear"],
+  ["line-progress"],
+  0,
+  "#10b981",
+  0.5,
+  "#3b82f6",
+  1,
+  "#6366f1",
+];
+
+/** Route colour while navigating: the part already driven turns grey. */
+export function navGradient(done: number): ExpressionSpecification {
+  const p = Math.min(0.995, Math.max(0, done));
+  if (p < 0.001) return ["interpolate", ["linear"], ["line-progress"], 0, "#22d3ee", 1, "#6366f1"];
+  return ["interpolate", ["linear"], ["line-progress"], 0, "#64748b", p, "#64748b", p + 0.004, "#22d3ee", 1, "#6366f1"];
+}

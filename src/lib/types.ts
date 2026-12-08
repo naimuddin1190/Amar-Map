@@ -29,6 +29,8 @@ export interface RouteStep {
   duration: number;
   exit?: number;
   location: LngLat;
+  /** Turn lanes at this maneuver, when OSM has them (rare in Bangladesh so far). */
+  lanes?: { indications: string[]; valid: boolean }[];
 }
 
 export interface Route {

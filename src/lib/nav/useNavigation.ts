@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { along, bearing, length, nearestPointOnLine } from "@turf/turf";
 import { myLocationPlace, useAppStore } from "@/lib/store";
 import { getMap } from "@/lib/map/instance";
+import { navGradient } from "@/lib/map/styles";
 import { locateMe } from "@/lib/hooks";
 import { translate } from "@/lib/i18n";
 import { describeStep } from "@/lib/i18n/maneuver";
@@ -176,15 +177,21 @@ export function useNavigation() {
       const a = along(prepared.line, doneKm).geometry.coordinates;
       const b = along(prepared.line, aheadKm).geometry.coordinates;
       const brg = arrived ? getMap()?.getBearing() ?? 0 : bearing(a, b);
+      // Chase camera: low and behind the car, looking down the road.
       getMap()?.easeTo({
         center: pt,
         bearing: brg,
-        pitch: 62,
-        zoom: mode === "walk" ? 18 : 17,
+        pitch: 68,
+        zoom: mode === "walk" ? 19.2 : distToStep < 150 ? 19 : 18.6,
         duration: nav.simulate ? 260 : 900,
         easing: (x) => x,
-        padding: { top: window.innerHeight * 0.35, bottom: 0, left: 0, right: 0 },
+        padding: { top: window.innerHeight * 0.42, bottom: 0, left: 0, right: 0 },
       });
+    }
+    // Grey out the part of the route already driven.
+    const map = getMap();
+    if (map?.getLayer("am-route-line")) {
+      map.setPaintProperty("am-route-line", "line-gradient", navGradient(doneKm / prepared.totalKm));
     }
 
     // Voice
@@ -230,5 +237,13 @@ export function useNavigation() {
     rerouting.current = false;
   }, [prepared]);
 
-  return { prepared, progress, following, setFollowing, simSpeed, setSimSpeed };
+  const speedKmh = !nav.active
+    ? null
+    : nav.simulate
+      ? SIM_SPEED_KMH[mode]
+      : userLocation?.speed != null
+        ? Math.round(userLocation.speed * 3.6)
+        : null;
+
+  return { prepared, progress, following, setFollowing, simSpeed, setSimSpeed, speedKmh };
 }
