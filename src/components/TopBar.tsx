@@ -18,7 +18,7 @@ export default function TopBar() {
   const openPanel = useAppStore((s) => s.openPanel);
 
   return (
-    <header className="absolute inset-x-0 top-0 z-30 flex items-center gap-3 px-3 pt-3 md:px-4">
+    <header className="absolute inset-x-0 top-0 z-30 flex items-center gap-2 px-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] md:gap-3 md:px-4 md:pt-3">
       <div className="hidden shrink-0 items-center gap-2.5 md:flex md:w-[184px]">
         <Logo size={40} />
         <div className="leading-tight">
@@ -41,7 +41,16 @@ export default function TopBar() {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
-        <div className="glass flex rounded-xl p-1 text-xs font-semibold" role="group" aria-label={t("language")}>
+        {/* phones: one tap switches language */}
+        <button
+          onClick={() => setLang(lang === "bn" ? "en" : "bn")}
+          className="glass grid size-12 place-items-center rounded-2xl text-[13px] font-bold text-fg-2 active:scale-95 md:hidden"
+          aria-label={t("switchLang")}
+          title={t("switchLang")}
+        >
+          {lang === "bn" ? "EN" : "বাং"}
+        </button>
+        <div className="glass hidden rounded-xl p-1 md:flex text-xs font-semibold" role="group" aria-label={t("language")}>
           {(["bn", "en"] as const).map((l) => (
             <button
               key={l}
@@ -58,7 +67,7 @@ export default function TopBar() {
         </div>
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          className="glass grid size-10 place-items-center rounded-xl text-fg-2 transition hover:text-fg"
+          className="glass grid size-12 place-items-center rounded-2xl text-fg-2 transition hover:text-fg active:scale-95 md:size-10 md:rounded-xl"
           aria-label={t("theme")}
           title={theme === "dark" ? t("light") : t("dark")}
         >

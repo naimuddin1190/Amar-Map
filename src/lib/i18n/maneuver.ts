@@ -44,14 +44,22 @@ export function describeStep(
         ? translate(lang, "m_roundabout", { exit: step.exit ?? 1, road })
         : translate(lang, "m_roundaboutNoRoad", { exit: step.exit ?? 1 });
     case "merge":
-      return translate(lang, "m_merge", { mod: mod(lang, step.modifier), road: road || "—" });
+      return has
+        ? translate(lang, "m_merge", { mod: mod(lang, step.modifier), road })
+        : translate(lang, "m_mergeNoRoad", { mod: mod(lang, step.modifier) });
     case "on ramp":
     case "off ramp":
-      return translate(lang, "m_ramp", { mod: mod(lang, step.modifier), road: road || "—" });
+      return has
+        ? translate(lang, "m_ramp", { mod: mod(lang, step.modifier), road })
+        : translate(lang, "m_rampNoRoad", { mod: mod(lang, step.modifier) });
     case "fork":
-      return translate(lang, "m_fork", { mod: mod(lang, step.modifier), road: road || "—" });
+      return has
+        ? translate(lang, "m_fork", { mod: mod(lang, step.modifier), road })
+        : translate(lang, "m_forkNoRoad", { mod: mod(lang, step.modifier) });
     case "end of road":
-      return translate(lang, "m_endOfRoad", { mod: mod(lang, step.modifier), road: road || "—" });
+      return has
+        ? translate(lang, "m_endOfRoad", { mod: mod(lang, step.modifier), road })
+        : translate(lang, "m_endOfRoadNoRoad", { mod: mod(lang, step.modifier) });
     case "continue":
     case "new name":
     case "notification":
@@ -62,7 +70,7 @@ export function describeStep(
       }
       return has ? translate(lang, "m_continue", { road }) : translate(lang, "m_continueNoRoad");
     default:
-      if (step.modifier === "uturn") return translate(lang, "m_uturn", { road: road || "—" });
+      if (step.modifier === "uturn") return has ? translate(lang, "m_uturn", { road }) : translate(lang, "m_uturnNoRoad");
       return has
         ? translate(lang, "m_turn", { mod: mod(lang, step.modifier), road })
         : translate(lang, "m_turnNoRoad", { mod: mod(lang, step.modifier) });

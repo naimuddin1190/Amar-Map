@@ -243,3 +243,14 @@ html[lang="bn"] body {
   font-size: 13px;
   z-index: 2;
 }
+
+/* ---------- touch ---------- */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  [role="option"],
+  a {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+}

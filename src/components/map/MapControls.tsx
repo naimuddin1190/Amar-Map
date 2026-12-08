@@ -14,7 +14,7 @@ function Btn(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { active?: b
     <button
       {...rest}
       className={clsx(
-        "grid size-11 place-items-center rounded-xl transition",
+        "grid size-11 place-items-center rounded-xl transition active:scale-95",
         active ? "chip-active" : "glass text-fg-2 hover:text-fg",
         className,
       )}
@@ -29,6 +29,7 @@ export default function MapControls() {
   const locating = useAppStore((s) => s.locating);
   const hasFix = useAppStore((s) => !!s.userLocation);
   const [bearing, setBearing] = useState(0);
+  const sheetFull = useAppStore((s) => s.sheetFull);
 
   useEffect(() => {
     const map = getMap();
@@ -41,7 +42,13 @@ export default function MapControls() {
   }, []);
 
   return (
-    <div className="absolute right-3 top-[76px] z-20 flex flex-col gap-2 md:top-1/2 md:-translate-y-1/2">
+    <div
+      className={clsx(
+        "absolute right-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+60px)] z-20 flex flex-col gap-2 md:right-3 md:top-1/2 md:-translate-y-1/2",
+        "transition-opacity duration-200",
+        sheetFull && "pointer-events-none opacity-0",
+      )}
+    >
       <Btn active={buildings3d} onClick={() => setBuildings3d(!buildings3d)} title={t("toggle3d")} aria-label={t("toggle3d")}>
         <span className="text-[13px] font-bold">{buildings3d ? "3D" : "2D"}</span>
       </Btn>

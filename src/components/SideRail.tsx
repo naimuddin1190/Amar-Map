@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
 import type { PanelId } from "@/lib/types";
+import { haptic } from "@/lib/ui/viewport";
 
 const ITEMS: { id: PanelId | "live"; icon: typeof Compass; label: DictKey; soon?: boolean }[] = [
   { id: "explore", icon: Compass, label: "explore" },
@@ -41,14 +42,16 @@ export default function SideRail() {
             disabled={soon}
             onClick={() => {
               if (soon) return;
+              haptic(8);
               if (active) setPanelOpen(false);
               else openPanel(id as PanelId);
             }}
             title={soon ? `${t(label)} · ${t("soon")}` : t(label)}
             className={clsx(
-              "relative flex flex-1 flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10.5px] font-medium transition md:flex-none md:py-2.5",
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-[11px] md:text-[10.5px] font-medium transition md:flex-none md:py-2.5",
               active ? "chip-active" : "text-fg-2 hover:bg-surface-3 hover:text-fg",
-              soon && "cursor-not-allowed opacity-45 hover:bg-transparent",
+              soon && "hidden cursor-not-allowed opacity-45 hover:bg-transparent md:flex",
+              "active:scale-95",
             )}
           >
             <Icon size={19} strokeWidth={2} />

@@ -125,7 +125,8 @@ export default function PlaceSearch({
           aria-autocomplete="list"
           className={clsx(
             "min-w-0 flex-1 bg-transparent outline-none placeholder:text-fg-3",
-            hero ? "text-[15px]" : "text-sm",
+            // 16px on phones so iOS does not zoom into the field
+            hero ? "text-base md:text-[15px]" : "text-base md:text-sm",
           )}
         />
         {loading && <Loader2 size={16} className="shrink-0 animate-spin text-fg-3" />}
@@ -150,7 +151,11 @@ export default function PlaceSearch({
         <ul
           id={listId}
           role="listbox"
-          className="glass scroll-thin absolute inset-x-0 top-full z-50 mt-2 max-h-[min(60vh,420px)] overflow-auto rounded-2xl p-1.5"
+          className={clsx(
+            "glass scroll-thin absolute inset-x-0 top-full z-50 mt-2 max-h-[min(60vh,420px)] overflow-auto overscroll-contain rounded-2xl p-1.5",
+            // phones: the main search's results use the full screen width
+            hero && "max-md:fixed max-md:inset-x-2.5 max-md:top-[calc(max(0.625rem,env(safe-area-inset-top))+56px)] max-md:max-h-[62dvh]",
+          )}
         >
           {items.length === 0 && <li className="px-3 py-3 text-sm text-fg-3">{t("noResults")}</li>}
           {items.map((it, i) => (
@@ -162,7 +167,7 @@ export default function PlaceSearch({
               onMouseEnter={() => setHi(i)}
               onClick={() => choose(i)}
               className={clsx(
-                "flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5",
+                "flex cursor-pointer items-start gap-3 rounded-xl px-3 py-3 md:py-2.5",
                 i === hi ? "bg-surface-3" : "",
               )}
             >

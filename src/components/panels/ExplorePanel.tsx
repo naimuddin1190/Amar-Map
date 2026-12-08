@@ -26,6 +26,7 @@ import { fetchNearby } from "@/lib/geo/client";
 import { flyTo, getMap, mapCenter } from "@/lib/map/instance";
 import type { NearbyCategory, Place } from "@/lib/types";
 import { distance } from "@turf/turf";
+import { mapPadding } from "@/lib/ui/viewport";
 
 const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
   { id: "restaurant", icon: Utensils, color: "text-orange-400 bg-orange-500/12" },
@@ -68,7 +69,7 @@ export default function ExplorePanel() {
             [Math.min(...lngs), Math.min(...lats)],
             [Math.max(...lngs), Math.max(...lats)],
           ],
-          { padding: window.innerWidth < 768 ? 60 : { top: 100, bottom: 60, left: 540, right: 100 }, maxZoom: 16 },
+          { padding: mapPadding(), maxZoom: 16 },
         );
       } else {
         useAppStore.getState().showToast(t("noResults"));
@@ -201,22 +202,22 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           <X size={18} />
         </button>
       </div>
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button
           onClick={() => directionsTo(place)}
-          className="btn-primary flex h-10 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold"
+          className="btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold md:h-10 md:w-auto md:flex-1"
         >
           <Navigation size={16} /> {t("directionsHere")}
         </button>
         <button
           onClick={() => directionsFrom(place)}
-          className="h-10 rounded-xl border border-line px-3 text-sm font-medium hover:bg-surface-3"
+          className="h-11 flex-1 whitespace-nowrap rounded-xl border border-line px-3 text-sm font-medium hover:bg-surface-3 md:h-10 md:flex-none"
         >
           {t("fromHere")}
         </button>
         <button
           onClick={copy}
-          className="grid size-10 place-items-center rounded-xl border border-line hover:bg-surface-3"
+          className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
           title={t("copyCoords")}
           aria-label={t("copyCoords")}
         >
@@ -224,7 +225,7 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
         </button>
         <button
           onClick={share}
-          className="grid size-10 place-items-center rounded-xl border border-line hover:bg-surface-3"
+          className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
           title={t("share")}
           aria-label={t("share")}
         >
@@ -234,7 +235,7 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           onClick={() => showToast(t(toggleSaved(place) ? "savedDone" : "removedSaved"))}
           aria-pressed={isSaved}
           className={clsx(
-            "grid size-10 place-items-center rounded-xl border border-line hover:bg-surface-3",
+            "grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10",
             isSaved && "text-accent",
           )}
           title={t("save")}

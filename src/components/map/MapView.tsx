@@ -10,6 +10,7 @@ import { createCarLayer, type CarLayer } from "@/lib/map/car3d";
 import { along, bbox, circle, length } from "@turf/turf";
 import { useAppStore } from "@/lib/store";
 import { setMapInstance } from "@/lib/map/instance";
+import { mapPadding } from "@/lib/ui/viewport";
 import {
   applyBuildings3d,
   applyLabelLanguage,
@@ -47,10 +48,7 @@ const PIN_SVG =
 
 /** Padding so fitted content is not hidden behind the side panel / bottom sheet. */
 function fitPadding() {
-  const mobile = window.innerWidth < 768;
-  return mobile
-    ? { top: 90, bottom: Math.round(window.innerHeight * 0.45), left: 40, right: 40 }
-    : { top: 110, bottom: 80, left: 540, right: 110 };
+  return mapPadding();
 }
 
 function ensureOverlayLayers(map: MLMap, dark: boolean) {
@@ -381,7 +379,7 @@ export default function MapView() {
   useEffect(() => {
     const filled = waypoints.filter(Boolean) as Place[];
     if (filled.length === 1 && !filled[0].isMyLocation) {
-      mapRef.current?.flyTo({ center: [filled[0].lng, filled[0].lat], zoom: Math.max(mapRef.current.getZoom(), 14) });
+      mapRef.current?.flyTo({ center: [filled[0].lng, filled[0].lat], zoom: Math.max(mapRef.current.getZoom(), 14), padding: mapPadding() });
     }
   }, [waypoints]);
 
@@ -496,13 +494,17 @@ export default function MapView() {
     const map = mapRef.current;
     if (!map || !styleReady.current) return;
     ensureOverlayLayers(map, dark);
+    // Buildings step back while driving so the route stays the hero.
+    if (map.getLayer("am-buildings-3d")) {
+      map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", navigating ? 0.5 : dark ? 0.9 : 0.85);
+    }
     if (navigating) {
       carLayer.current ??= createCarLayer("am-car", (lng, lat) => ring.current?.setLngLat([lng, lat]));
       if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
       map.setLayoutProperty("am-route-arrows", "visibility", "visible");
       if (!ring.current) {
         ring.current = new maplibregl.Marker({
-          element: el("am-ring", compassRingSvg(useAppStore.getState().lang)),
+          element: el("am-ring", compassRingSvg()),
           pitchAlignment: "map",
           rotationAlignment: "map",
         })
@@ -537,12 +539,14 @@ export default function MapView() {
   );
 }
 
-/** Flat ring around the car with compass letters; lies on the map and points north. */
-function compassRingSvg(lang: "bn" | "en") {
-  const [n, e, s, w] = lang === "bn" ? ["উ", "পূ", "দ", "প"] : ["N", "E", "S", "W"];
-  const label = (x: number, y: number, t: string, hot = false) =>
-    `<g transform="translate(${x} ${y})"><circle r="15" fill="${hot ? "#ef4444" : "rgba(10,16,32,.85)"}" stroke="rgba(255,255,255,.7)" stroke-width="1.5"/><text y="5" text-anchor="middle" font-size="14" font-weight="700" fill="#fff" font-family="var(--font-bangla),sans-serif">${t}</text></g>`;
-  return `<svg width="240" height="240" viewBox="0 0 240 240"><circle cx="120" cy="120" r="96" fill="rgba(34,211,238,.06)" stroke="rgba(148,197,255,.55)" stroke-width="2" stroke-dasharray="4 7"/>${label(120, 24, n, true)}${label(216, 120, e)}${label(120, 216, s)}${label(24, 120, w)}</svg>`;
+/** Soft halo under the car with a small north tick; lies flat on the map. */
+function compassRingSvg() {
+  return `<svg width="132" height="132" viewBox="0 0 132 132">
+<defs><radialGradient id="amh" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#4c82ff" stop-opacity=".38"/><stop offset=".7" stop-color="#4c82ff" stop-opacity=".12"/><stop offset="1" stop-color="#4c82ff" stop-opacity="0"/></radialGradient></defs>
+<circle cx="66" cy="66" r="64" fill="url(#amh)"/>
+<circle cx="66" cy="66" r="46" fill="none" stroke="rgba(76,130,255,.55)" stroke-width="2"/>
+<path d="M66 8 L73 22 L66 19 L59 22 Z" fill="#ef4444" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>`;
 }
 
 /** Map click: pick a point (directions) or inspect a place (explore). */

@@ -66,6 +66,9 @@ interface AppState {
   navFollow: boolean;
   voiceOn: boolean;
   setNavFollow: (v: boolean) => void;
+  /** Phone bottom sheet pulled up to full height (map controls step aside). */
+  sheetFull: boolean;
+  setSheetFull: (v: boolean) => void;
 
   setMeasureKind: (k: MeasureKind) => void;
   addMeasurePoint: (p: LngLat) => void;
@@ -141,6 +144,8 @@ export const useAppStore = create<AppState>()(
       navFollow: true,
       voiceOn: true,
       setNavFollow: (navFollow) => set({ navFollow }),
+      sheetFull: false,
+      setSheetFull: (sheetFull) => set({ sheetFull }),
 
       setMeasureKind: (measureKind) => set({ measureKind }),
       addMeasurePoint: (p) => set((s) => ({ measurePoints: [...s.measurePoints, p] })),

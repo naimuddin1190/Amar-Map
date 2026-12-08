@@ -9,6 +9,7 @@ import { locateMe } from "@/lib/hooks";
 import { translate } from "@/lib/i18n";
 import { describeStep } from "@/lib/i18n/maneuver";
 import type { Lang, Place, Route, RouteStep, TravelMode } from "@/lib/types";
+import { haptic } from "@/lib/ui/viewport";
 import { speak, spokenDistance, spokenLang, stopSpeaking } from "./voice";
 
 export interface NavProgress {
@@ -137,8 +138,43 @@ export function useNavigation() {
     };
   }, [nav.active, setFollowing]);
 
+  // Keep the screen on while navigating (phones dim and lock otherwise).
   useEffect(() => {
-    if (!nav.active) stopSpeaking();
+    if (!nav.active || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let cancelled = false;
+    const acquire = () => {
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock
+        .request("screen")
+        .then((l) => {
+          if (cancelled) l.release().catch(() => {});
+          else lock = l;
+        })
+        .catch(() => {});
+    };
+    acquire();
+    // The lock is dropped when the tab is hidden; take it again on return.
+    document.addEventListener("visibilitychange", acquire);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", acquire);
+      lock?.release().catch(() => {});
+    };
+  }, [nav.active]);
+
+  // Leaving navigation: hush, and drop the chase camera's offset and steep tilt.
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (nav.active) {
+      wasActive.current = true;
+      return;
+    }
+    stopSpeaking();
+    if (!wasActive.current) return;
+    wasActive.current = false;
+    const map = getMap();
+    map?.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, pitch: Math.min(map.getPitch(), 50), duration: 700 });
   }, [nav.active]);
 
   const progress = useMemo<(NavProgress & { doneKm: number }) | null>(() => {
@@ -201,6 +237,7 @@ export function useNavigation() {
         if (spoken.current.has(key)) return;
         spoken.current.add(key);
         speak(text, vLang);
+        haptic(35);
       };
       if (arrived) {
         say("arrived", translate(vLang, "arrived"));

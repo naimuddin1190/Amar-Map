@@ -6,10 +6,14 @@ import maplibregl, { type CustomLayerInterface, type Map as MLMap } from "maplib
  * scene so it tilts and turns with the map. Built from simple shapes in code
  * (no downloaded model). The car faces -Z (north) before rotation.
  */
+/** Length of the car on screen, in CSS pixels. */
+const CAR_SCREEN_PX = 64;
+const CAR_LENGTH_M = 4.6;
+
 function buildCar(): THREE.Group {
   const car = new THREE.Group();
 
-  const paint = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.55, roughness: 0.28 });
+  const paint = new THREE.MeshStandardMaterial({ color: 0x2f6bff, metalness: 0.45, roughness: 0.32 });
   const trim = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.3, roughness: 0.6 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x0f1b33, metalness: 0.9, roughness: 0.08 });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.9 });
@@ -100,10 +104,10 @@ function buildCar(): THREE.Group {
   // Soft contact shadow
   const shadow = new THREE.Mesh(
     new THREE.CircleGeometry(1, 32),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.25, 2.7, 1);
+  shadow.scale.set(1.35, 2.9, 1);
   shadow.position.y = 0.02;
   car.add(shadow);
 
@@ -194,9 +198,10 @@ export function createCarLayer(id = "am-car", onFrame?: (lng: number, lat: numbe
       onFrame?.(c.lng, c.lat);
       const elevation = map.terrain ? (map.queryTerrainElevation([c.lng, c.lat]) ?? 0) : 0;
       const mc = maplibregl.MercatorCoordinate.fromLngLat([c.lng, c.lat], elevation);
-      // Keep the car a readable size on screen: real size at street zoom, larger when zoomed out.
-      const zoomBoost = Math.min(30, Math.max(1, 2 ** (18.5 - map.getZoom()))) * 5;
-      const s = mc.meterInMercatorCoordinateUnits() * zoomBoost;
+      // Same size on screen at every zoom (like a nav puck), never smaller than the real car.
+      const metresPerPx = (40075016.686 * Math.cos((c.lat * Math.PI) / 180)) / (512 * 2 ** map.getZoom());
+      const boost = Math.max(1, (CAR_SCREEN_PX * metresPerPx) / CAR_LENGTH_M);
+      const s = mc.meterInMercatorCoordinateUnits() * boost;
 
       const model = new THREE.Matrix4()
         .makeTranslation(mc.x, mc.y, mc.z)
