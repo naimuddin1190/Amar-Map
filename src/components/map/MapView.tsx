@@ -13,6 +13,7 @@ import { setMapInstance } from "@/lib/map/instance";
 import { mapPadding } from "@/lib/ui/viewport";
 import {
   applyBuildings3d,
+  setBuildingsNavMode,
   applyLabelLanguage,
   applyMidnightTint,
   ROUTE_GRADIENT,
@@ -101,7 +102,7 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": dark ? "#0a1a3a" : "#1e3a8a",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 16, 15],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 8, 16, 15, 18, 24, 20, 34],
         "line-opacity": 0.9,
       },
     });
@@ -113,7 +114,7 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
         "line-color": "#3b82f6",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 14, 16, 26],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 14, 16, 26, 18, 40, 20, 56],
         "line-blur": 12,
         "line-opacity": dark ? 0.45 : 0.25,
       },
@@ -125,7 +126,7 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
       filter: ["==", ["get", "active"], true],
       layout: { "line-cap": "round", "line-join": "round" },
       paint: {
-        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 10],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 16, 10, 18, 17, 20, 26],
         "line-gradient": ROUTE_GRADIENT,
       },
     });
@@ -142,7 +143,7 @@ function ensureOverlayLayers(map: MLMap, dark: boolean) {
         "symbol-placement": "line",
         "symbol-spacing": ["interpolate", ["linear"], ["zoom"], 14, 60, 19, 110],
         "icon-image": "am-chevron",
-        "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 19, 0.9],
+        "icon-size": ["interpolate", ["linear"], ["zoom"], 14, 0.5, 19, 1.1],
         "icon-rotation-alignment": "map",
         "icon-pitch-alignment": "map",
         "icon-allow-overlap": true,
@@ -190,6 +191,7 @@ export default function MapView() {
   const selectedPlace = useAppStore((s) => s.selectedPlace);
   const results = useAppStore((s) => s.results);
   const userLocation = useAppStore((s) => s.userLocation);
+  const navPose = useAppStore((s) => s.navPose);
   const panel = useAppStore((s) => s.panel);
   const bdHighlight = useAppStore((s) => s.bdHighlight);
   const navigating = useAppStore((s) => s.nav.active);
@@ -489,15 +491,12 @@ export default function MapView() {
   // ---- 3D car, compass ring and route arrows while navigating ----
   const carLayer = useRef<CarLayer | null>(null);
   const ring = useRef<maplibregl.Marker | null>(null);
-  const lastHeading = useRef(0);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady.current) return;
     ensureOverlayLayers(map, dark);
     // Buildings step back while driving so the route stays the hero.
-    if (map.getLayer("am-buildings-3d")) {
-      map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", navigating ? 0.5 : dark ? 0.9 : 0.85);
-    }
+    setBuildingsNavMode(map, navigating, dark);
     if (navigating) {
       carLayer.current ??= createCarLayer("am-car", (lng, lat) => ring.current?.setLngLat([lng, lat]));
       if (!map.getLayer("am-car")) map.addLayer(carLayer.current);
@@ -522,14 +521,13 @@ export default function MapView() {
   }, [navigating, styleTick, dark]);
 
   useEffect(() => {
-    if (!navigating || !userLocation || !carLayer.current) return;
-    if (userLocation.heading !== null) lastHeading.current = userLocation.heading;
-    carLayer.current.setPose(userLocation.lng, userLocation.lat, lastHeading.current);
+    if (!navigating || !navPose || !carLayer.current) return;
+    carLayer.current.setPose(navPose.lng, navPose.lat, navPose.heading);
     if (!ring.current?.getElement().dataset.placed) {
-      ring.current?.setLngLat([userLocation.lng, userLocation.lat]);
+      ring.current?.setLngLat([navPose.lng, navPose.lat]);
       if (ring.current) ring.current.getElement().dataset.placed = "1";
     }
-  }, [userLocation, navigating]);
+  }, [navPose, navigating, styleTick]);
 
   // MapLibre sets position:relative on its container, so it lives inside an absolute wrapper.
   return (
@@ -539,13 +537,12 @@ export default function MapView() {
   );
 }
 
-/** Soft halo under the car with a small north tick; lies flat on the map. */
+/** Soft halo under the car; lies flat on the map. */
 function compassRingSvg() {
-  return `<svg width="132" height="132" viewBox="0 0 132 132">
+  return `<svg width="190" height="190" viewBox="0 0 132 132">
 <defs><radialGradient id="amh" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#4c82ff" stop-opacity=".38"/><stop offset=".7" stop-color="#4c82ff" stop-opacity=".12"/><stop offset="1" stop-color="#4c82ff" stop-opacity="0"/></radialGradient></defs>
 <circle cx="66" cy="66" r="64" fill="url(#amh)"/>
 <circle cx="66" cy="66" r="46" fill="none" stroke="rgba(76,130,255,.55)" stroke-width="2"/>
-<path d="M66 8 L73 22 L66 19 L59 22 Z" fill="#ef4444" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>
 </svg>`;
 }
 

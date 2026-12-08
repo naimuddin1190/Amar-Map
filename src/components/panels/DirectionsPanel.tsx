@@ -263,21 +263,25 @@ export default function DirectionsPanel() {
               );
             })}
           </ol>
-          <div className="mt-3 flex gap-2">
-            <button
-              onClick={() => s.startNav(false)}
-              className="btn-primary flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-sm font-semibold"
-            >
-              <Navigation size={16} /> {t("startNavigation")}
-            </button>
-            <button
-              onClick={() => s.startNav(true)}
-              title={t("startDemoHint")}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 text-sm font-medium hover:bg-surface-3"
-            >
-              <Play size={15} /> {t("startDemo")}
-            </button>
-          </div>
+        </div>
+      )}
+
+      {/* start: always in reach at the bottom of the panel, even while scrolling the steps */}
+      {route && status !== "loading" && (
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-auto flex gap-2 bg-gradient-to-t from-surface-solid from-60% to-transparent px-4 pb-4 pt-5">
+          <button
+            onClick={() => s.startNav(false)}
+            className="btn-primary flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold active:scale-[.98]"
+          >
+            <Navigation size={18} /> {t("startNavigation")}
+          </button>
+          <button
+            onClick={() => s.startNav(true)}
+            title={t("startDemoHint")}
+            className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-line bg-surface-solid px-4 text-sm font-medium hover:bg-surface-3 active:scale-[.98]"
+          >
+            <Play size={15} /> {t("startDemo")}
+          </button>
         </div>
       )}
     </div>

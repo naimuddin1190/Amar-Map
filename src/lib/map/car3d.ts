@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import maplibregl, { type CustomLayerInterface, type Map as MLMap } from "maplibre-gl";
 
 /**
@@ -7,107 +8,133 @@ import maplibregl, { type CustomLayerInterface, type Map as MLMap } from "maplib
  * (no downloaded model). The car faces -Z (north) before rotation.
  */
 /** Length of the car on screen, in CSS pixels. */
-const CAR_SCREEN_PX = 64;
-const CAR_LENGTH_M = 4.6;
+const CAR_SCREEN_PX = 118;
+const CAR_LENGTH_M = 4.5;
 
 function buildCar(): THREE.Group {
   const car = new THREE.Group();
 
-  const paint = new THREE.MeshStandardMaterial({ color: 0x2f6bff, metalness: 0.45, roughness: 0.32 });
-  const trim = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.3, roughness: 0.6 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x0f1b33, metalness: 0.9, roughness: 0.08 });
+  const paint = new THREE.MeshStandardMaterial({ color: 0x1d5bff, metalness: 0.3, roughness: 0.3 });
+  const pearl = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.2, roughness: 0.3 });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.3, roughness: 0.55 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x0a1226, metalness: 0.4, roughness: 0.12 });
   const tyre = new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.9 });
-  const rim = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.3 });
-  const tail = new THREE.MeshStandardMaterial({ color: 0xff2d55, emissive: 0xff2d55, emissiveIntensity: 1.6 });
-  const head = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, emissive: 0xbae6fd, emissiveIntensity: 1.4 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 1.2 });
+  const rim = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.25 });
+  const tail = new THREE.MeshStandardMaterial({ color: 0xff2d55, emissive: 0xff2d55, emissiveIntensity: 2 });
+  const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe0f2fe, emissiveIntensity: 1.8 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x22d3ee, emissiveIntensity: 1.6 });
 
-  // Body: side profile extruded across the car's width (metres).
-  const L = 4.6;
-  const W = 1.86;
+  const L = CAR_LENGTH_M;
+  const W = 1.9;
+  const B = 0.2; // bevel: rounds the body's sides so it isn't a box from behind
+
+  // Body: low, sleek side profile (x = length, y = up), extruded across the width.
   const profile = new THREE.Shape();
-  profile.moveTo(-L / 2, 0.32);
-  profile.lineTo(-L / 2, 0.78);
-  profile.quadraticCurveTo(-L / 2 + 0.05, 0.92, -L / 2 + 0.45, 0.95); // front bumper to bonnet
-  profile.lineTo(-0.75, 1.0);
-  profile.lineTo(L / 2 - 0.25, 0.98);
-  profile.quadraticCurveTo(L / 2, 0.95, L / 2, 0.75);
-  profile.lineTo(L / 2, 0.32);
-  profile.lineTo(-L / 2, 0.32);
+  profile.moveTo(-L / 2 + B, 0.34);
+  profile.lineTo(-L / 2 + B, 0.6);
+  profile.quadraticCurveTo(-L / 2 + B, 0.76, -L / 2 + 0.6, 0.8); // nose up to bonnet
+  profile.lineTo(-0.55, 0.9);
+  profile.lineTo(L / 2 - 0.5, 0.92);
+  profile.quadraticCurveTo(L / 2 - B, 0.9, L / 2 - B, 0.66); // boot down to the tail
+  profile.lineTo(L / 2 - B, 0.34);
+  profile.lineTo(-L / 2 + B, 0.34);
   const body = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(profile, { depth: W, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.08, bevelSegments: 3 }),
+    new THREE.ExtrudeGeometry(profile, {
+      depth: W - 2 * B,
+      bevelEnabled: true,
+      bevelSize: B,
+      bevelThickness: B,
+      bevelSegments: 6,
+      curveSegments: 16,
+    }),
     paint,
   );
-  body.geometry.translate(0, 0, -W / 2);
-  // Profile was drawn along X; turn it so the front (−X) points to −Z.
-  body.rotation.y = -Math.PI / 2;
+  body.geometry.translate(0, 0, -(W - 2 * B) / 2);
+  body.rotation.y = -Math.PI / 2; // profile was drawn along X; front (−X) now points to −Z
   car.add(body);
 
-  // Cabin (glasshouse)
+  // Cabin: a teardrop glasshouse set back on the body, narrower than it.
   const cab = new THREE.Shape();
-  cab.moveTo(-0.85, 0.98);
-  cab.lineTo(-0.2, 1.42);
-  cab.lineTo(1.05, 1.42);
-  cab.lineTo(1.55, 0.98);
-  cab.lineTo(-0.85, 0.98);
+  cab.moveTo(-0.7, 0.9);
+  cab.quadraticCurveTo(-0.25, 1.32, 0.25, 1.36);
+  cab.lineTo(0.95, 1.36);
+  cab.quadraticCurveTo(1.45, 1.3, 1.75, 0.92);
+  cab.lineTo(-0.7, 0.9);
+  const cabW = W - 0.72;
   const cabin = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(cab, { depth: W - 0.24, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }),
+    new THREE.ExtrudeGeometry(cab, {
+      depth: cabW - 0.24,
+      bevelEnabled: true,
+      bevelSize: 0.12,
+      bevelThickness: 0.12,
+      bevelSegments: 5,
+      curveSegments: 12,
+    }),
     glass,
   );
-  cabin.geometry.translate(0, 0, -(W - 0.24) / 2);
+  cabin.geometry.translate(0, 0, -(cabW - 0.24) / 2);
   cabin.rotation.y = -Math.PI / 2;
   car.add(cabin);
 
-  // Roof panel
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(W - 0.34, 0.05, 1.2), paint);
-  roof.position.set(0, 1.45, 0.42);
+  // Pearl-white roof panel on the glasshouse (two-tone look)
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(cabW - 0.3, 0.05, 0.8), pearl);
+  roof.position.set(0, 1.47, 0.62);
   car.add(roof);
 
-  // Wheels
-  const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 20);
+  // Wheels, tucked under the body
+  const wheelGeo = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 24);
   wheelGeo.rotateZ(Math.PI / 2);
-  const rimGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.28, 12);
+  const rimGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 16);
   rimGeo.rotateZ(Math.PI / 2);
   for (const [x, z] of [
-    [-W / 2, -1.45],
-    [W / 2, -1.45],
-    [-W / 2, 1.4],
-    [W / 2, 1.4],
+    [-W / 2 + 0.1, -1.42],
+    [W / 2 - 0.1, -1.42],
+    [-W / 2 + 0.1, 1.38],
+    [W / 2 - 0.1, 1.38],
   ]) {
     const w = new THREE.Mesh(wheelGeo, tyre);
-    w.position.set(x, 0.34, z);
+    w.position.set(x, 0.33, z);
     car.add(w);
     const r = new THREE.Mesh(rimGeo, rim);
-    r.position.set(x, 0.34, z);
+    r.position.set(x, 0.33, z);
     car.add(r);
   }
 
-  // Lights and trim
-  for (const x of [-0.62, 0.62]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.06), head);
-    h.position.set(x, 0.8, -L / 2 - 0.08);
+  // Lights: slim headlight bar at the front, full-width LED tail bar at the back.
+  for (const x of [-0.58, 0.58]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.07, 0.05), head);
+    h.position.set(x, 0.66, -L / 2 - 0.02);
     car.add(h);
   }
-  const tl = new THREE.Mesh(new THREE.BoxGeometry(W - 0.1, 0.09, 0.06), tail);
-  tl.position.set(0, 0.86, L / 2 + 0.08);
+  const tl = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, 0.08, 0.05), tail);
+  tl.position.set(0, 0.72, L / 2 + 0.02);
   car.add(tl);
-  const skirt = new THREE.Mesh(new THREE.BoxGeometry(W + 0.12, 0.16, L - 1.2), trim);
-  skirt.position.set(0, 0.32, 0);
-  car.add(skirt);
-  // AmarMap accent line along the sides
-  for (const x of [-W / 2 - 0.09, W / 2 + 0.09]) {
-    const a = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, L - 1.1), accent);
-    a.position.set(x, 0.62, 0);
+  const diffuser = new THREE.Mesh(new THREE.BoxGeometry(W - 0.3, 0.16, 0.05), trim);
+  diffuser.position.set(0, 0.42, L / 2 + 0.02);
+  car.add(diffuser);
+  // Glowing accent line along each side
+  for (const x of [-W / 2 - 0.005, W / 2 + 0.005]) {
+    const a = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, L - 1.3), accent);
+    a.position.set(x, 0.56, 0.05);
     car.add(a);
   }
 
-  // Soft contact shadow
+  // Ground: soft dark contact shadow plus a cyan under-glow
+  const disc = new THREE.CircleGeometry(1, 40);
+  const glow = new THREE.Mesh(
+    disc,
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.28, depthWrite: false }),
+  );
+  glow.rotation.x = -Math.PI / 2;
+  glow.scale.set(1.7, 3.2, 1);
+  glow.position.y = 0.01;
+  car.add(glow);
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 32),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false }),
+    disc,
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.35, 2.9, 1);
+  shadow.scale.set(1.15, 2.5, 1);
   shadow.position.y = 0.02;
   car.add(shadow);
 
@@ -130,7 +157,7 @@ export function createCarLayer(id = "am-car", onFrame?: (lng: number, lat: numbe
   const camera = new THREE.Camera();
   const car = buildCar();
   scene.add(car);
-  scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.5));
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-30, 80, 40);
   scene.add(sun);
@@ -186,6 +213,16 @@ export function createCarLayer(id = "am-car", onFrame?: (lng: number, lat: numbe
       map = m;
       renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       renderer.autoClear = false;
+      // A soft studio reflection so the clear-coat paint actually shines.
+      try {
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environmentIntensity = 0.25;
+        pmrem.dispose();
+        renderer.resetState();
+      } catch {
+        // fine without reflections
+      }
     },
 
     onRemove() {

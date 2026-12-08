@@ -68,6 +68,8 @@ interface AppState {
   setNavFollow: (v: boolean) => void;
   /** Phone bottom sheet pulled up to full height (map controls step aside). */
   sheetFull: boolean;
+  /** Where the nav car is drawn: snapped onto the route when close to it. */
+  navPose: { lng: number; lat: number; heading: number } | null;
   setSheetFull: (v: boolean) => void;
 
   setMeasureKind: (k: MeasureKind) => void;
@@ -145,6 +147,7 @@ export const useAppStore = create<AppState>()(
       voiceOn: true,
       setNavFollow: (navFollow) => set({ navFollow }),
       sheetFull: false,
+      navPose: null,
       setSheetFull: (sheetFull) => set({ sheetFull }),
 
       setMeasureKind: (measureKind) => set({ measureKind }),
@@ -164,7 +167,7 @@ export const useAppStore = create<AppState>()(
       },
       removeSaved: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
       startNav: (simulate) => set({ nav: { active: true, simulate }, navFollow: true, panelOpen: false }),
-      stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true }),
+      stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true, navPose: null }),
       setVoiceOn: (voiceOn) => set({ voiceOn }),
 
       setLang: (lang) => set({ lang }),

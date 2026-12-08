@@ -84,6 +84,16 @@ function firstSymbolLayer(map: MLMap): string | undefined {
   return map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
 }
 
+const BUILDING_HEIGHT: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 8]];
+/** While driving, buildings shrink to low blocks so they never hide the route or the car. */
+const BUILDING_HEIGHT_NAV: ExpressionSpecification = ["min", 5, ["*", 0.15, ["coalesce", ["get", "render_height"], 8]]];
+
+export function setBuildingsNavMode(map: MLMap, nav: boolean, dark: boolean) {
+  if (!map.getLayer("am-buildings-3d")) return;
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-height", nav ? BUILDING_HEIGHT_NAV : BUILDING_HEIGHT);
+  map.setPaintProperty("am-buildings-3d", "fill-extrusion-opacity", nav ? 0.8 : dark ? 0.9 : 0.85);
+}
+
 /** Our own extruded buildings, tinted to fit the theme. */
 export function applyBuildings3d(map: MLMap, on: boolean, dark: boolean) {
   // Hide any 3D building layer the base style ships with; ours replaces it.
@@ -105,7 +115,7 @@ export function applyBuildings3d(map: MLMap, on: boolean, dark: boolean) {
           "fill-extrusion-color": dark
             ? ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#1c2a44", 60, "#2b4470", 150, "#3b5d96"]
             : ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 8], 0, "#e6e9ef", 60, "#cdd5e3", 150, "#b4c2da"],
-          "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13, 0, 14.5, ["coalesce", ["get", "render_height"], 8]],
+          "fill-extrusion-height": BUILDING_HEIGHT,
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
           "fill-extrusion-opacity": dark ? 0.9 : 0.85,
         },

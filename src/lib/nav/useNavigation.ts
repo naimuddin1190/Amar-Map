@@ -19,6 +19,10 @@ export interface NavProgress {
   remainingS: number;
   etaMs: number;
   offRoute: boolean;
+  /** Point on the route the driver is matched to, or null when clearly off it. */
+  snapped: [number, number] | null;
+  /** Direction of the road at the driver, degrees. */
+  roadBearing: number;
   arrived: boolean;
 }
 
@@ -186,8 +190,15 @@ export function useNavigation() {
     let stepIndex = prepared.stepKm.findIndex((k) => k > doneKm + 0.008);
     if (stepIndex === -1) stepIndex = prepared.route.steps.length - 1;
     const remainingM = Math.max(0, (prepared.totalKm - doneKm) * 1000);
+    const a = along(prepared.line, doneKm).geometry.coordinates;
+    const b = along(prepared.line, Math.min(prepared.totalKm, doneKm + 0.03)).geometry.coordinates;
+    const roadBearing = a[0] === b[0] && a[1] === b[1] ? 0 : bearing(a, b);
+    // Map-match: within this distance the car rides on the route line, like in car nav apps.
+    const snapM = nav.simulate ? Infinity : Math.max(40, Math.min(userLocation.accuracy, 90));
     return {
       doneKm,
+      snapped: offM <= snapM ? (snap.geometry.coordinates as [number, number]) : null,
+      roadBearing,
       stepIndex,
       distToStep: Math.max(0, (prepared.stepKm[stepIndex] - doneKm) * 1000),
       remainingM,
@@ -203,9 +214,16 @@ export function useNavigation() {
   useEffect(() => {
     if (!progress || !prepared || !userLocation) return;
     const s = useAppStore.getState();
-    const pt: [number, number] = [userLocation.lng, userLocation.lat];
-    const { doneKm, stepIndex, distToStep, arrived, offRoute } = progress;
+    const { doneKm, stepIndex, distToStep, arrived, offRoute, snapped, roadBearing } = progress;
+    const pt: [number, number] = snapped ?? [userLocation.lng, userLocation.lat];
     offCount.current = offRoute ? offCount.current + 1 : 0;
+
+    // The car: on the road when matched, facing along it; otherwise the raw GPS fix.
+    const gpsHeading = userLocation.heading;
+    const prev = s.navPose?.heading ?? roadBearing;
+    useAppStore.setState({
+      navPose: { lng: pt[0], lat: pt[1], heading: snapped ? roadBearing : gpsHeading ?? prev },
+    });
 
     // Camera: look ahead along the route.
     if (following) {
