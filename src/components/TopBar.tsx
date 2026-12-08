@@ -1,6 +1,7 @@
 "use client";
 
-import { Moon, Sun } from "lucide-react";
+import Link from "next/link";
+import { Moon, ShieldCheck, Sun } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
@@ -9,6 +10,7 @@ import Logo from "./Logo";
 import PlaceSearch from "./PlaceSearch";
 import Avatar from "./account/Avatar";
 import { firebaseEnabled } from "@/lib/firebase";
+import { useIsAdmin } from "@/lib/admin";
 
 export default function TopBar() {
   const t = useT();
@@ -19,6 +21,7 @@ export default function TopBar() {
   const selectPlace = useAppStore((s) => s.selectPlace);
   const openPanel = useAppStore((s) => s.openPanel);
   const setAccountOpen = useAppStore((s) => s.setAccountOpen);
+  const isAdmin = useIsAdmin();
   const user = useAppStore((s) => s.user);
   const liveSharing = useAppStore((s) => !!s.liveShare);
 
@@ -70,6 +73,15 @@ export default function TopBar() {
             </button>
           ))}
         </div>
+        {isAdmin && (
+          <Link
+            href="/admin"
+            className="glass hidden h-10 items-center gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-accent transition hover:text-fg active:scale-95 md:flex"
+            title="অ্যাডমিন প্যানেল"
+          >
+            <ShieldCheck size={17} /> অ্যাডমিন
+          </Link>
+        )}
         {/* phones: account button holds theme and language too */}
         <button
           onClick={() => setAccountOpen(true)}
@@ -82,6 +94,11 @@ export default function TopBar() {
         >
           <Avatar size={30} />
           {liveSharing && <span className="absolute right-1.5 top-1.5 size-2.5 rounded-full bg-ok ring-2 ring-surface-solid" />}
+          {isAdmin && (
+            <span className="absolute bottom-1 right-1 grid size-4 place-items-center rounded-full bg-accent text-white ring-2 ring-surface-solid md:hidden">
+              <ShieldCheck size={10} />
+            </span>
+          )}
         </button>
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}

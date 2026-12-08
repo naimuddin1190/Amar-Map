@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { useIsAdmin } from "@/lib/admin";
 import { useFeatures } from "@/lib/features";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Cloud, Copy, KeyRound, Pencil, Trash2, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
+import { Camera, ChevronRight, ShieldCheck, Check, Cloud, Copy, KeyRound, Pencil, Trash2, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
@@ -36,6 +38,7 @@ export default function AccountSheet() {
   const user = useAppStore((s) => s.user);
   const authReady = useAppStore((s) => s.authReady);
   const liveShareOn = useFeatures((f) => f.liveShare);
+  const isAdmin = useIsAdmin();
 
   useEffect(() => {
     if (!open) return;
@@ -75,6 +78,21 @@ export default function AccountSheet() {
             </div>
           )}
           {firebaseEnabled && authReady && (user ? <Profile /> : <SignIn />)}
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4 transition hover:bg-accent/15"
+            >
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-accent text-white">
+                <ShieldCheck size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-bold">অ্যাডমিন প্যানেল</span>
+                <span className="block text-[12.5px] text-fg-2">Barikoi key, ম্যাপ switch, সেকশন আর ঘোষণা</span>
+              </span>
+              <ChevronRight size={18} className="text-fg-3" />
+            </Link>
+          )}
           {firebaseEnabled && authReady && liveShareOn && <LiveShareCard />}
           <SettingsCard />
           {user && <PasswordCard />}

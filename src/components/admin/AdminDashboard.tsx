@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import clsx from "clsx";
 import {
@@ -192,6 +193,9 @@ export default function AdminDashboard() {
             <div className="text-[15px] font-bold leading-tight">AmarMap অ্যাডমিন</div>
             <div className="truncate text-[12px] text-fg-3">{user?.email ?? "লগইন করা নেই"}</div>
           </div>
+          <Link href="/" className="flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-surface-3">
+            <MapIcon size={16} /> ম্যাপ
+          </Link>
           {user && (
             <button onClick={() => signOutUser()} className="flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold hover:bg-surface-3">
               <LogOut size={16} /> লগআউট
