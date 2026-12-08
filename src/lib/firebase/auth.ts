@@ -1,4 +1,3 @@
-import type { ConfirmationResult, RecaptchaVerifier } from "firebase/auth";
 import { useAppStore } from "@/lib/store";
 import { isMobile } from "@/lib/ui/viewport";
 import type { DictKey } from "@/lib/i18n";
@@ -20,6 +19,15 @@ export function initAuth() {
       if (cancelled) return;
       // Finishes a Google sign-in that went through a full-page redirect (phones).
       authMod.getRedirectResult(auth).catch(() => {});
+      // Opened from the sign-in link in the email.
+      if (authMod.isSignInWithEmailLink(auth, location.href)) {
+        const url = location.href;
+        useAppStore.setState({ emailLinkUrl: url });
+        cleanUrl();
+        finishEmailLink().catch((e) => {
+          useAppStore.setState({ accountOpen: true, emailLinkError: authErrorKey(e) });
+        });
+      }
       unsub = authMod.onAuthStateChanged(auth, (u) => {
         stopSync?.();
         stopSync = null;
@@ -81,25 +89,35 @@ export async function resetPassword(email: string) {
   await authMod.sendPasswordResetEmail(auth, email.trim());
 }
 
-let verifier: RecaptchaVerifier | null = null;
+const LINK_EMAIL_KEY = "am-signin-email";
 
-/** Bangladesh numbers: 01XXXXXXXXX or +8801XXXXXXXXX → +8801XXXXXXXXX. */
-export function normalizeBdPhone(input: string): string | null {
-  const d = input.replace(/[^\d+]/g, "").replace(/^\+?880/, "0");
-  return /^01[3-9]\d{8}$/.test(d) ? `+88${d}` : null;
+/** Passwordless: emails a sign-in link; tapping it in Gmail signs the user in. */
+export async function sendEmailLink(email: string) {
+  const { auth, authMod } = await fb();
+  await authMod.sendSignInLinkToEmail(auth, email.trim(), {
+    url: `${location.origin}/?signin=1`,
+    handleCodeInApp: true,
+  });
+  localStorage.setItem(LINK_EMAIL_KEY, email.trim());
 }
 
-export async function sendPhoneCode(phone: string, containerId: string): Promise<ConfirmationResult> {
+/** Finishes an email-link sign-in. `email` is needed when the link opened on another device. */
+export async function finishEmailLink(email?: string) {
   const { auth, authMod } = await fb();
-  verifier?.clear();
-  verifier = new authMod.RecaptchaVerifier(auth, containerId, { size: "invisible" });
-  try {
-    return await authMod.signInWithPhoneNumber(auth, phone, verifier);
-  } catch (e) {
-    verifier.clear();
-    verifier = null;
-    throw e;
+  const url = useAppStore.getState().emailLinkUrl ?? location.href;
+  const addr = (email ?? localStorage.getItem(LINK_EMAIL_KEY) ?? "").trim();
+  if (!addr) {
+    useAppStore.setState({ emailLinkUrl: url, accountOpen: true });
+    return;
   }
+  await authMod.signInWithEmailLink(auth, addr, url);
+  localStorage.removeItem(LINK_EMAIL_KEY);
+  useAppStore.setState({ emailLinkUrl: null });
+}
+
+/** Drops the sign-in link's parameters from the address bar, keeping the map position. */
+function cleanUrl() {
+  history.replaceState(null, "", `${location.pathname}${location.hash}`);
 }
 
 export async function signOutUser() {
@@ -124,8 +142,9 @@ export function authErrorKey(e: unknown): DictKey {
       return "err_emailUsed";
     case "auth/weak-password":
       return "err_weakPassword";
-    case "auth/invalid-verification-code":
-      return "err_code";
+    case "auth/invalid-action-code":
+    case "auth/expired-action-code":
+      return "err_linkExpired";
     case "auth/too-many-requests":
       return "err_tooMany";
     case "auth/popup-closed-by-user":

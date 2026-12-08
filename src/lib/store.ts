@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { DictKey } from "@/lib/i18n/dict";
 import type {
   Basemap,
   Lang,
@@ -138,6 +139,9 @@ interface AppState {
   watching: SharedLocation | null;
   watchingId: string | null;
   watchFailed: boolean;
+  /** An email sign-in link that still needs the email address (opened on another device). */
+  emailLinkUrl: string | null;
+  emailLinkError: DictKey | null;
   setReach: (r: ReachState | null) => void;
   setWaypoint: (i: number, p: Place | null) => void;
   addWaypoint: () => void;
@@ -240,6 +244,8 @@ export const useAppStore = create<AppState>()(
       watching: null,
       watchingId: null,
       watchFailed: false,
+      emailLinkUrl: null,
+      emailLinkError: null,
       setReach: (reach) => set({ reach }),
       setWaypoint: (i, p) =>
         set((s) => {

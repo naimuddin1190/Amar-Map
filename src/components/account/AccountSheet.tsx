@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ConfirmationResult } from "firebase/auth";
-import { Cloud, Copy, Loader2, LogOut, Mail, Moon, Phone, Radio, Share2, Sun, X } from "lucide-react";
+import { Cloud, Copy, KeyRound, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
@@ -11,9 +10,9 @@ import {
   authErrorKey,
   emailSignIn,
   emailSignUp,
-  normalizeBdPhone,
+  finishEmailLink,
   resetPassword,
-  sendPhoneCode,
+  sendEmailLink,
   signInWithGoogle,
   signOutUser,
 } from "@/lib/firebase/auth";
@@ -113,7 +112,9 @@ function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
 
 function SignIn() {
   const t = useT();
-  const [tab, setTab] = useState<"email" | "phone">("phone");
+  const [tab, setTab] = useState<"link" | "password">("link");
+  const linkPending = useAppStore((s) => !!s.emailLinkUrl);
+  const linkError = useAppStore((s) => s.emailLinkError);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<DictKey | null>(null);
   const [notice, setNotice] = useState<DictKey | null>(null);
@@ -152,7 +153,7 @@ function SignIn() {
       </div>
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-3/60 p-1">
-        {(["phone", "email"] as const).map((id) => (
+        {(["link", "password"] as const).map((id) => (
           <button
             key={id}
             onClick={() => {
@@ -165,17 +166,20 @@ function SignIn() {
               tab === id ? "chip-active" : "text-fg-2",
             )}
           >
-            {id === "phone" ? <Phone size={15} /> : <Mail size={15} />}
-            {t(id === "phone" ? "withPhone" : "withEmail")}
+            {id === "link" ? <Mail size={15} /> : <KeyRound size={15} />}
+            {t(id === "link" ? "withEmailLink" : "withPassword")}
           </button>
         ))}
       </div>
 
-      {tab === "email" ? (
+      {linkPending ? (
+        <ConfirmLinkForm busy={busy} run={run} />
+      ) : tab === "password" ? (
         <EmailForm busy={busy} run={run} onNotice={setNotice} />
       ) : (
-        <PhoneForm busy={busy} run={run} />
+        <LinkForm busy={busy} run={run} />
       )}
+      {linkError && !error && <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{t(linkError)}</p>}
 
       {error && <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{t(error)}</p>}
       {notice && <p className="rounded-xl bg-ok/10 px-3 py-2 text-sm text-ok">{t(notice)}</p>}
@@ -237,76 +241,65 @@ function EmailForm({ busy, run, onNotice }: { busy: string | null; run: Run; onN
   );
 }
 
-function PhoneForm({ busy, run }: { busy: string | null; run: Run }) {
+/** Passwordless: we email a link, tapping it in Gmail signs you in. */
+function LinkForm({ busy, run }: { busy: string | null; run: Run }) {
   const t = useT();
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState<{ to: string; confirm: ConfirmationResult } | null>(null);
-  const [bad, setBad] = useState(false);
+  const [email, setEmail] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
-  if (sent) {
+  if (sentTo) {
     return (
-      <form
-        className="flex flex-col gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run("verify", () => sent.confirm.confirm(code.trim()));
-        }}
-      >
-        <p className="text-sm text-fg-2">{t("codeSent", { phone: sent.to })}</p>
-        <Field
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="\d{6}"
-          maxLength={6}
-          placeholder={t("enterCode")}
-          value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
-          autoFocus
-          required
-        />
-        <button type="submit" disabled={!!busy || code.length !== 6} className="btn-primary flex h-12 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60">
-          {busy === "verify" && <Loader2 size={17} className="animate-spin" />}
-          {t("verify")}
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-ok/30 bg-ok/10 px-4 py-5 text-center">
+        <span className="grid size-12 place-items-center rounded-full bg-ok text-white">
+          <MailCheck size={22} />
+        </span>
+        <p className="text-sm font-semibold">{t("linkSentTitle")}</p>
+        <p className="text-sm text-fg-2">{t("linkSentBody", { email: sentTo })}</p>
+        <button onClick={() => setSentTo(null)} className="text-sm font-medium text-accent">
+          {t("useOtherEmail")}
         </button>
-        <button type="button" onClick={() => setSent(null)} className="text-sm font-medium text-accent">
-          {t("changeNumber")}
-        </button>
-      </form>
+      </div>
     );
   }
-
   return (
     <form
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        const to = normalizeBdPhone(phone);
-        setBad(!to);
-        if (!to) return;
-        run("send", async () => setSent({ to, confirm: await sendPhoneCode(to, "am-recaptcha") }));
+        run("link", async () => {
+          await sendEmailLink(email);
+          setSentTo(email.trim());
+        });
       }}
     >
-      <div className="flex h-12 items-center overflow-hidden rounded-xl border border-line bg-surface-2 focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/30">
-        <span className="flex h-full items-center gap-1.5 border-r border-line px-3 text-sm font-medium text-fg-2">🇧🇩 +880</span>
-        <input
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel-national"
-          placeholder="01XXXXXXXXX"
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          className="h-full min-w-0 flex-1 bg-transparent px-3 text-base outline-none placeholder:text-fg-3"
-          aria-label={t("phoneNumber")}
-          required
-        />
-      </div>
-      {bad && <p className="text-xs text-danger">{t("invalidPhone")}</p>}
+      <Field type="email" inputMode="email" placeholder={t("gmailPlaceholder")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
       <button type="submit" disabled={!!busy} className="btn-primary flex h-12 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60">
-        {busy === "send" && <Loader2 size={17} className="animate-spin" />}
-        {t("sendCode")}
+        {busy === "link" ? <Loader2 size={17} className="animate-spin" /> : <Mail size={17} />}
+        {t("sendLink")}
       </button>
-      <div id="am-recaptcha" />
+      <p className="text-xs text-fg-3">{t("linkHint")}</p>
+    </form>
+  );
+}
+
+/** The sign-in link was opened on a different device: ask which email it was sent to. */
+function ConfirmLinkForm({ busy, run }: { busy: string | null; run: Run }) {
+  const t = useT();
+  const [email, setEmail] = useState("");
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run("confirm", () => finishEmailLink(email));
+      }}
+    >
+      <p className="text-sm text-fg-2">{t("confirmLinkEmail")}</p>
+      <Field type="email" placeholder={t("email")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus />
+      <button type="submit" disabled={!!busy} className="btn-primary flex h-12 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60">
+        {busy === "confirm" && <Loader2 size={17} className="animate-spin" />}
+        {t("signIn")}
+      </button>
     </form>
   );
 }
