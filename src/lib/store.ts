@@ -20,6 +20,9 @@ export interface AppUser {
   email: string | null;
   phone: string | null;
   photo: string | null;
+  emailVerified: boolean;
+  /** Has an email + password sign-in (Google-only accounts don't, until they set one). */
+  hasPassword: boolean;
 }
 
 /** Someone's shared live location, as the viewer sees it. */

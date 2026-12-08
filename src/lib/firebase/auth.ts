@@ -1,4 +1,5 @@
-import { useAppStore } from "@/lib/store";
+import type { User } from "firebase/auth";
+import { useAppStore, type AppUser } from "@/lib/store";
 import { isMobile } from "@/lib/ui/viewport";
 import type { DictKey } from "@/lib/i18n";
 import { fb, firebaseEnabled } from "./index";
@@ -31,18 +32,7 @@ export function initAuth() {
       unsub = authMod.onAuthStateChanged(auth, (u) => {
         stopSync?.();
         stopSync = null;
-        useAppStore.setState({
-          authReady: true,
-          user: u
-            ? {
-                uid: u.uid,
-                name: u.displayName,
-                email: u.email,
-                phone: u.phoneNumber,
-                photo: u.photoURL,
-              }
-            : null,
-        });
+        useAppStore.setState({ authReady: true, user: u ? toAppUser(u) : null });
         if (u) stopSync = startSavedSync(u.uid);
       });
     })
@@ -73,15 +63,57 @@ export async function emailSignIn(email: string, password: string) {
   await authMod.signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
+function toAppUser(u: User): AppUser {
+  return {
+    uid: u.uid,
+    name: u.displayName,
+    email: u.email,
+    phone: u.phoneNumber,
+    photo: u.photoURL,
+    emailVerified: u.emailVerified,
+    hasPassword: u.providerData.some((p) => p.providerId === "password"),
+  };
+}
+
+/** Re-reads the signed-in user (after verifying the email, setting a password…). */
+export async function refreshUser() {
+  const { auth } = await fb();
+  if (!auth.currentUser) return;
+  await auth.currentUser.reload();
+  useAppStore.setState({ user: toAppUser(auth.currentUser) });
+}
+
 export async function emailSignUp(email: string, password: string, name: string) {
   const { auth, authMod } = await fb();
   const cred = await authMod.createUserWithEmailAndPassword(auth, email.trim(), password);
-  if (name.trim()) {
-    await authMod.updateProfile(cred.user, { displayName: name.trim() });
-    // onAuthStateChanged fired before the name was set; refresh it.
-    const u = useAppStore.getState().user;
-    if (u) useAppStore.setState({ user: { ...u, name: name.trim() } });
-  }
+  if (name.trim()) await authMod.updateProfile(cred.user, { displayName: name.trim() });
+  // Gmail gets a "verify your email" message.
+  await authMod.sendEmailVerification(cred.user, { url: location.origin }).catch(() => {});
+  // onAuthStateChanged fired before the name was set; refresh it.
+  useAppStore.setState({ user: toAppUser(cred.user) });
+}
+
+export async function resendVerification() {
+  const { auth, authMod } = await fb();
+  if (auth.currentUser) await authMod.sendEmailVerification(auth.currentUser, { url: location.origin });
+}
+
+/** Google-only account: adds an email + password sign-in to it. */
+export async function setAccountPassword(password: string) {
+  const { auth, authMod } = await fb();
+  const u = auth.currentUser;
+  if (!u?.email) throw Object.assign(new Error("no email"), { code: "auth/missing-email" });
+  await authMod.linkWithCredential(u, authMod.EmailAuthProvider.credential(u.email, password));
+  await refreshUser();
+}
+
+/** Changes the password after confirming the current one. */
+export async function changeAccountPassword(current: string, next: string) {
+  const { auth, authMod } = await fb();
+  const u = auth.currentUser;
+  if (!u?.email) throw Object.assign(new Error("no email"), { code: "auth/missing-email" });
+  await authMod.reauthenticateWithCredential(u, authMod.EmailAuthProvider.credential(u.email, current));
+  await authMod.updatePassword(u, next);
 }
 
 export async function resetPassword(email: string) {
@@ -138,6 +170,11 @@ export function authErrorKey(e: unknown): DictKey {
     case "auth/wrong-password":
     case "auth/user-not-found":
       return "err_login";
+    case "auth/requires-recent-login":
+      return "err_recentLogin";
+    case "auth/provider-already-linked":
+    case "auth/credential-already-in-use":
+      return "err_passwordExists";
     case "auth/email-already-in-use":
       return "err_emailUsed";
     case "auth/weak-password":

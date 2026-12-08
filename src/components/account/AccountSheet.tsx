@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cloud, Copy, KeyRound, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
+import { Cloud, Copy, KeyRound, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
@@ -9,8 +9,12 @@ import { firebaseEnabled } from "@/lib/firebase";
 import {
   authErrorKey,
   emailSignIn,
+  changeAccountPassword,
   emailSignUp,
   finishEmailLink,
+  refreshUser,
+  resendVerification,
+  setAccountPassword,
   resetPassword,
   sendEmailLink,
   signInWithGoogle,
@@ -68,6 +72,7 @@ export default function AccountSheet() {
           {firebaseEnabled && authReady && (user ? <Profile /> : <SignIn />)}
           {firebaseEnabled && authReady && <LiveShareCard />}
           <SettingsCard />
+          {user && <PasswordCard />}
           {user && (
             <button
               onClick={() => signOutUser()}
@@ -97,7 +102,100 @@ function Profile() {
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-ok/10 px-3 py-2 text-xs font-medium text-ok">
         <Cloud size={15} /> {t("synced")}
       </div>
+      {user.email && user.hasPassword && !user.emailVerified && <VerifyEmail email={user.email} />}
     </div>
+  );
+}
+
+function VerifyEmail({ email }: { email: string }) {
+  const t = useT();
+  const showToast = useAppStore((s) => s.showToast);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
+      <div className="flex items-center gap-2 text-sm font-semibold text-amber-600 dark:text-amber-400">
+        <MailCheck size={16} /> {t("verifyTitle")}
+      </div>
+      <p className="mt-1 text-xs text-fg-2">{t("verifyBody", { email })}</p>
+      <div className="mt-2 flex gap-2">
+        <button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await refreshUser().catch(() => {});
+            setBusy(false);
+            if (useAppStore.getState().user?.emailVerified) showToast(t("verified"));
+          }}
+          className="btn-primary h-9 flex-1 rounded-lg text-xs font-semibold"
+        >
+          {t("iVerified")}
+        </button>
+        <button
+          onClick={() =>
+            resendVerification()
+              .then(() => showToast(t("verifySent")))
+              .catch((e) => showToast(t(authErrorKey(e))))
+          }
+          className="h-9 rounded-lg border border-line px-3 text-xs font-medium hover:bg-surface-3"
+        >
+          {t("resend")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Set a password (Google accounts) or change it. */
+function PasswordCard() {
+  const t = useT();
+  const user = useAppStore((s) => s.user);
+  const showToast = useAppStore((s) => s.showToast);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<DictKey | null>(null);
+  if (!user?.email) return null;
+  const has = user.hasPassword;
+
+  return (
+    <form
+      className="rounded-2xl border border-line bg-surface-2 p-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (next !== confirm) return setError("err_mismatch");
+        setBusy(true);
+        setError(null);
+        try {
+          if (has) await changeAccountPassword(current, next);
+          else await setAccountPassword(next);
+          setCurrent("");
+          setNext("");
+          setConfirm("");
+          showToast(t("passwordSaved"));
+          haptic(20);
+        } catch (err) {
+          setError(authErrorKey(err));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <h3 className="flex items-center gap-2 text-sm font-semibold">
+        <KeyRound size={15} /> {t("passwordSection")}
+      </h3>
+      {!has && <p className="mt-1 text-xs text-fg-3">{t("setPasswordHint")}</p>}
+      <div className="mt-3 flex flex-col gap-2.5">
+        {has && <Field type="password" placeholder={t("currentPassword")} value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" required />}
+        <Field type="password" placeholder={t("newPassword")} value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" minLength={6} required />
+        <Field type="password" placeholder={t("confirmPassword")} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" minLength={6} required />
+        {error && <p className="text-xs text-danger">{t(error)}</p>}
+        <button type="submit" disabled={busy} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-accent/50 text-sm font-semibold text-accent hover:bg-accent/10 disabled:opacity-60">
+          {busy && <Loader2 size={16} className="animate-spin" />}
+          {t(has ? "changePassword" : "setPassword")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -112,7 +210,8 @@ function Field(props: React.InputHTMLAttributes<HTMLInputElement>) {
 
 function SignIn() {
   const t = useT();
-  const [tab, setTab] = useState<"link" | "password">("link");
+  const [tab, setTab] = useState<"signin" | "signup">("signin");
+  const [useLink, setUseLink] = useState(false);
   const linkPending = useAppStore((s) => !!s.emailLinkUrl);
   const linkError = useAppStore((s) => s.emailLinkError);
   const [busy, setBusy] = useState<string | null>(null);
@@ -153,7 +252,7 @@ function SignIn() {
       </div>
 
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface-3/60 p-1">
-        {(["link", "password"] as const).map((id) => (
+        {(["signin", "signup"] as const).map((id) => (
           <button
             key={id}
             onClick={() => {
@@ -166,18 +265,25 @@ function SignIn() {
               tab === id ? "chip-active" : "text-fg-2",
             )}
           >
-            {id === "link" ? <Mail size={15} /> : <KeyRound size={15} />}
-            {t(id === "link" ? "withEmailLink" : "withPassword")}
+            {id === "signin" ? <KeyRound size={15} /> : <UserPlus size={15} />}
+            {t(id === "signin" ? "signIn" : "createAccount")}
           </button>
         ))}
       </div>
 
       {linkPending ? (
         <ConfirmLinkForm busy={busy} run={run} />
-      ) : tab === "password" ? (
-        <EmailForm busy={busy} run={run} onNotice={setNotice} />
-      ) : (
+      ) : tab === "signup" ? (
+        <SignUpForm busy={busy} run={run} onMismatch={() => setError("err_mismatch")} />
+      ) : useLink ? (
         <LinkForm busy={busy} run={run} />
+      ) : (
+        <EmailForm busy={busy} run={run} onNotice={setNotice} />
+      )}
+      {tab === "signin" && !linkPending && (
+        <button onClick={() => setUseLink(!useLink)} className="-mt-1 text-sm font-medium text-accent">
+          {t(useLink ? "backToPassword" : "orEmailLink")}
+        </button>
       )}
       {linkError && !error && <p className="rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{t(linkError)}</p>}
 
@@ -195,8 +301,6 @@ type Run = (what: string, fn: () => Promise<unknown>) => Promise<void>;
 
 function EmailForm({ busy, run, onNotice }: { busy: string | null; run: Run; onNotice: (k: DictKey) => void }) {
   const t = useT();
-  const [create, setCreate] = useState(false);
-  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
@@ -205,38 +309,51 @@ function EmailForm({ busy, run, onNotice }: { busy: string | null; run: Run; onN
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        run("email", () => (create ? emailSignUp(email, password, name) : emailSignIn(email, password)));
+        run("email", () => emailSignIn(email, password));
       }}
     >
-      {create && <Field placeholder={t("yourName")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />}
-      <Field type="email" placeholder={t("email")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-      <Field
-        type="password"
-        placeholder={t("password")}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        autoComplete={create ? "new-password" : "current-password"}
-        minLength={6}
-        required
-      />
+      <Field type="email" inputMode="email" placeholder={t("email")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+      <Field type="password" placeholder={t("password")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
       <button type="submit" disabled={!!busy} className="btn-primary flex h-12 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60">
         {busy === "email" && <Loader2 size={17} className="animate-spin" />}
-        {t(create ? "createAccount" : "signIn")}
+        {t("signIn")}
       </button>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <button type="button" onClick={() => setCreate(!create)} className="font-medium text-accent">
-          {t(create ? "haveAccount" : "noAccount")}
-        </button>
-        {!create && (
-          <button
-            type="button"
-            className="text-fg-3 hover:text-fg"
-            onClick={() => email && run("reset", () => resetPassword(email).then(() => onNotice("resetSent")))}
-          >
-            {t("forgotPassword")}
-          </button>
-        )}
-      </div>
+      <button
+        type="button"
+        className="self-end text-sm text-fg-3 hover:text-fg"
+        onClick={() => email && run("reset", () => resetPassword(email).then(() => onNotice("resetSent")))}
+      >
+        {t("forgotPassword")}
+      </button>
+    </form>
+  );
+}
+
+function SignUpForm({ busy, run, onMismatch }: { busy: string | null; run: Run; onMismatch: () => void }) {
+  const t = useT();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (password !== confirm) return onMismatch();
+        run("signup", () => emailSignUp(email, password, name));
+      }}
+    >
+      <p className="text-sm text-fg-2">{t("signUpBody")}</p>
+      <Field placeholder={t("yourName")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+      <Field type="email" inputMode="email" placeholder={t("email")} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+      <Field type="password" placeholder={t("password")} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={6} required />
+      <Field type="password" placeholder={t("confirmPassword")} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" minLength={6} required />
+      <button type="submit" disabled={!!busy} className="btn-primary flex h-12 items-center justify-center gap-2 rounded-2xl text-[15px] font-semibold disabled:opacity-60">
+        {busy === "signup" ? <Loader2 size={17} className="animate-spin" /> : <UserPlus size={17} />}
+        {t("createAccount")}
+      </button>
     </form>
   );
 }
