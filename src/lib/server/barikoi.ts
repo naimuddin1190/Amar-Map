@@ -18,7 +18,7 @@ let used = { day: "", count: 0 };
 
 async function call<T>(kind: Kind, path: string, params: Record<string, string>, cacheKey: string): Promise<T | null> {
   const { config, usedToday } = await barikoiConfig();
-  if (!config.apiKey || !config[kind]) return null;
+  if (config.provider !== "barikoi" || !config.apiKey || !config[kind]) return null;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < TTL) return hit.value as T;
 

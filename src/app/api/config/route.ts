@@ -9,7 +9,7 @@ export async function GET() {
   return NextResponse.json(
     {
       localFirst: config.localFirst,
-      barikoi: !!config.apiKey,
+      barikoi: config.provider === "barikoi" && !!config.apiKey,
       /** The server can read the dashboard's settings (service account set up). */
       linked,
       budgetLeft: Math.max(0, config.dailyLimit - usedToday),

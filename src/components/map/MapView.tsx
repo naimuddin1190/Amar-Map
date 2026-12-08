@@ -23,6 +23,7 @@ import {
   applyTerrain,
   isDarkStyle,
   isSatelliteStyle,
+  isOpenFreeMap,
   applySatellite,
   tintBuildingsForSatellite,
   styleUrl,
@@ -340,7 +341,8 @@ export default function MapView() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleReady.current) return;
-    if (currentStyle.current.endsWith("/dark")) applyMidnightTint(map);
+    // Our navy look is tuned for OpenFreeMap's dark style; Barikoi's dark has its own.
+    if (currentStyle.current.endsWith("/dark") && isOpenFreeMap(map)) applyMidnightTint(map);
   }, [styleTick]);
 
   useEffect(() => {

@@ -7,21 +7,27 @@ import type { Firestore } from "firebase-admin/firestore";
  * it base64-encoded). Without it the env vars below are used instead.
  */
 export interface BarikoiConfig {
+  /** Master switch: "barikoi" uses Barikoi for the map and services, "osm" the open services. */
+  provider: "barikoi" | "osm";
   apiKey: string;
   dailyLimit: number;
   search: boolean;
   reverse: boolean;
   route: boolean;
+  /** Barikoi's own base map (its styles, fonts and Bangladesh tiles). */
+  map: boolean;
   /** Look in the built-in place list first and skip Barikoi when it has enough. */
   localFirst: boolean;
 }
 
 const DEFAULTS: BarikoiConfig = {
+  provider: "barikoi",
   apiKey: process.env.BARIKOI_API_KEY ?? "",
   dailyLimit: Number(process.env.BARIKOI_DAILY_LIMIT ?? 900),
   search: true,
   reverse: true,
   route: true,
+  map: true,
   localFirst: true,
 };
 
@@ -62,15 +68,17 @@ export async function barikoiConfig(): Promise<{ config: BarikoiConfig; usedToda
       const [cfg, stats] = await Promise.all([db.doc("config/barikoi").get(), db.doc(`stats/barikoi-${today()}`).get()]);
       const d = (cfg.data() ?? {}) as Partial<BarikoiConfig>;
       value = {
+        provider: d.provider === "osm" ? "osm" : "barikoi",
         apiKey: (d.apiKey || DEFAULTS.apiKey).trim(),
         dailyLimit: Number(d.dailyLimit) > 0 ? Number(d.dailyLimit) : DEFAULTS.dailyLimit,
         search: d.search ?? DEFAULTS.search,
         reverse: d.reverse ?? DEFAULTS.reverse,
         route: d.route ?? DEFAULTS.route,
+        map: d.map ?? DEFAULTS.map,
         localFirst: d.localFirst ?? DEFAULTS.localFirst,
       };
       const s = (stats.data() ?? {}) as Record<string, number>;
-      usedToday = (s.search ?? 0) + (s.reverse ?? 0) + (s.route ?? 0);
+      usedToday = (s.search ?? 0) + (s.reverse ?? 0) + (s.route ?? 0) + (s.map ?? 0);
     } catch (e) {
       console.warn("reading config/barikoi failed:", (e as Error).message);
     }
@@ -80,7 +88,7 @@ export async function barikoiConfig(): Promise<{ config: BarikoiConfig; usedToda
 }
 
 /** Counts one Barikoi call for the dashboard (fire and forget). */
-export async function recordBarikoiCall(kind: "search" | "reverse" | "route") {
+export async function recordBarikoiCall(kind: "search" | "reverse" | "route" | "map") {
   const db = await adminDb();
   if (!db) return;
   const { FieldValue } = await import("firebase-admin/firestore");

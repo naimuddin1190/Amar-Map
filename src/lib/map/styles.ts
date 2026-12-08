@@ -2,7 +2,8 @@ import type { Map as MLMap, ExpressionSpecification } from "maplibre-gl";
 import type { Basemap, Lang, ThemeMode } from "@/lib/types";
 import { NAV_MARK } from "./navStyle";
 
-const OFM = "https://tiles.openfreemap.org/styles";
+/** Our server picks the style: Barikoi's when the admin has it on, else OpenFreeMap's. */
+const BASE = "/api/basemap";
 
 /** The satellite map is the streets style with imagery underneath; the hash only marks it
  *  (it is never sent to the server) so switching to and from it reloads the style. */
@@ -10,18 +11,24 @@ const SAT_MARK = "#satellite";
 
 export function styleUrl(basemap: Basemap, theme: ThemeMode, nav = false): string {
   // Driving always uses the navy navigation look, whatever the chosen map.
-  if (nav) return `${OFM}/dark${NAV_MARK}`;
+  if (nav) return `${BASE}/nav${NAV_MARK}`;
   const b = basemap === "auto" ? (theme === "dark" ? "dark" : "streets") : basemap;
   switch (b) {
     case "satellite":
-      return `${OFM}/liberty${SAT_MARK}`;
+      return `${BASE}/streets${SAT_MARK}`;
     case "dark":
-      return `${OFM}/dark`;
+      return `${BASE}/dark`;
     case "light":
-      return `${OFM}/positron`;
+      return `${BASE}/light`;
     default:
-      return `${OFM}/liberty`;
+      return `${BASE}/streets`;
   }
+}
+
+/** True when the loaded style is OpenFreeMap's (not Barikoi's). */
+export function isOpenFreeMap(map: MLMap) {
+  const src = map.getStyle().sources?.openmaptiles as { url?: string } | undefined;
+  return !!src?.url?.includes("openfreemap");
 }
 
 export const isSatelliteStyle = (url: string) => url.endsWith(SAT_MARK);

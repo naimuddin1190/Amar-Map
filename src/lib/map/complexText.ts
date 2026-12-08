@@ -35,7 +35,8 @@ export function installComplexText() {
 /** Send the shaped glyph ranges to our copy of the multiscript font. */
 export function complexTextRequest(url: string, type?: ResourceType): RequestParameters | undefined {
   if (type !== "Glyphs") return undefined;
-  const m = url.match(/(\d+)-(\d+)\.pbf(?:\?.*)?$/);
+  // Barikoi's font server leaves off the .pbf.
+  const m = url.match(/(\d+)-(\d+)(?:\.pbf)?(?:\?.*)?$/);
   if (!m) return undefined;
   const start = Number(m[1]);
   if (!SHAPED_RANGES.has(start)) return undefined;

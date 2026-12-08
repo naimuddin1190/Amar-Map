@@ -83,7 +83,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Map tiles, styles, fonts, sprites and terrain: serve cached, refresh in background.
-  if (url.hostname === "tiles.openfreemap.org" || url.hostname === "s3.amazonaws.com") {
+  if (url.hostname === "tiles.openfreemap.org" || url.hostname === "s3.amazonaws.com" || url.hostname.endsWith("tiles.bmapsbd.com")) {
     event.respondWith(
       caches.open(TILES).then(async (cache) => {
         const hit = await cache.match(req);

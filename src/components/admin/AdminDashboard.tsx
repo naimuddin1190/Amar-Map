@@ -9,6 +9,7 @@ import {
   EyeOff,
   KeyRound,
   LayoutGrid,
+  Map as MapIcon,
   Loader2,
   LogIn,
   LogOut,
@@ -31,18 +32,21 @@ import { DEFAULT_FEATURES, FEATURE_LABELS, type Features } from "@/lib/features"
  * there), so no email lives in the code.
  */
 interface Config {
+  provider: "barikoi" | "osm";
   apiKey: string;
   dailyLimit: number;
   search: boolean;
   reverse: boolean;
   route: boolean;
+  map: boolean;
   localFirst: boolean;
   updatedAt?: number;
   updatedBy?: string;
 }
-const EMPTY: Config = { apiKey: "", dailyLimit: 900, search: true, reverse: true, route: true, localFirst: true };
+const EMPTY: Config = { provider: "barikoi", apiKey: "", dailyLimit: 900, search: true, reverse: true, route: true, map: true, localFirst: true };
 
-type Day = { day: string; search: number; reverse: number; route: number };
+type Day = { day: string; search: number; reverse: number; route: number; map: number };
+const dayTotal = (d: Day) => d.search + d.reverse + d.route + d.map;
 
 const dayId = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -96,7 +100,7 @@ export default function AdminDashboard() {
         const d = new Date(Date.now() - i * 86400_000);
         const s = await fs.getDoc(fs.doc(db, "stats", `barikoi-${dayId(d)}`)).catch(() => null);
         const v = (s?.data() ?? {}) as Partial<Day>;
-        list.push({ day: dayId(d), search: v.search ?? 0, reverse: v.reverse ?? 0, route: v.route ?? 0 });
+        list.push({ day: dayId(d), search: v.search ?? 0, reverse: v.reverse ?? 0, route: v.route ?? 0, map: v.map ?? 0 });
       }
       setDays(list);
       setState("ready");
@@ -173,8 +177,8 @@ export default function AdminDashboard() {
   const appDirty = FEATURE_LABELS.some(([k]) => app[k] !== savedApp[k]) || app.noticeBn !== savedApp.noticeBn || app.noticeEn !== savedApp.noticeEn;
   const dirty = cfgDirty || appDirty;
   const today = days[days.length - 1];
-  const usedToday = today ? today.search + today.reverse + today.route : 0;
-  const maxDay = Math.max(1, ...days.map((d) => d.search + d.reverse + d.route));
+  const usedToday = today ? dayTotal(today) : 0;
+  const maxDay = Math.max(1, ...days.map(dayTotal));
   const masked = cfg.apiKey ? `${cfg.apiKey.slice(0, 9)}${"•".repeat(Math.max(0, Math.min(24, cfg.apiKey.length - 13)))}${cfg.apiKey.slice(-4)}` : "";
 
   const card = "rounded-3xl border border-line bg-surface-solid p-5 shadow-panel";
@@ -238,6 +242,39 @@ export default function AdminDashboard() {
           </div>
         ) : (
           <>
+            {/* provider */}
+            <section className={card}>
+              <h2 className="flex items-center gap-2 text-base font-bold">
+                <MapIcon size={18} className="text-accent" /> ম্যাপ ও সার্ভিস
+              </h2>
+              <p className="mt-1 text-[12.5px] text-fg-3">
+                Barikoi চালু থাকলে ম্যাপ, সার্চ, ঠিকানা আর রুট Barikoi থেকে আসে। এখনকারটায় ফিরলে সব আগের মতো খোলা সার্ভিস থেকে আসবে।
+              </p>
+              <div className="mt-4 grid grid-cols-2 gap-1 rounded-2xl bg-surface-3 p-1">
+                {(
+                  [
+                    ["barikoi", "Barikoi"],
+                    ["osm", "এখনকার (OSM)"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    onClick={() => setCfg({ ...cfg, provider: id })}
+                    className={clsx(
+                      "h-11 rounded-xl text-sm font-semibold transition",
+                      cfg.provider === id ? "bg-accent text-white shadow-sm" : "text-fg-2 hover:text-fg",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {cfg.provider === "barikoi" && !cfg.apiKey.trim() && (
+                <p className="mt-2 text-[12px] text-amber-500">নিচে API key না বসানো পর্যন্ত এখনকার সার্ভিসই চলবে।</p>
+              )}
+              <p className="mt-2 text-[11.5px] text-fg-3">সেভ করার পর এক-দুই মিনিট পরে যে অ্যাপ খোলা হবে, সেটাতে নতুনটা দেখাবে।</p>
+            </section>
+
             {server && !server.linked && (
               <div className="flex gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-[13.5px]">
                 <TriangleAlert size={20} className="mt-0.5 shrink-0 text-amber-500" />
@@ -261,7 +298,7 @@ export default function AdminDashboard() {
                   ["আজ মোট", usedToday],
                   ["দৈনিক সীমা", saved.dailyLimit],
                   ["আজ বাকি", Math.max(0, saved.dailyLimit - usedToday)],
-                  ["৭ দিনে", days.reduce((a, d) => a + d.search + d.reverse + d.route, 0)],
+                  ["৭ দিনে", days.reduce((a, d) => a + dayTotal(d), 0)],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-2xl bg-surface-2 p-3">
                     <div className="text-[12px] text-fg-3">{k}</div>
@@ -277,7 +314,7 @@ export default function AdminDashboard() {
               </div>
               <div className="mt-5 flex h-36 items-end gap-2">
                 {days.map((d) => {
-                  const total = d.search + d.reverse + d.route;
+                  const total = dayTotal(d);
                   const seg = (n: number) => `${(n / maxDay) * 100}%`;
                   return (
                     <div key={d.day} className="flex h-full flex-1 flex-col items-center gap-1">
@@ -286,6 +323,7 @@ export default function AdminDashboard() {
                         <div className="bg-accent" style={{ height: seg(d.search) }} title={`সার্চ ${d.search}`} />
                         <div className="bg-emerald-500" style={{ height: seg(d.reverse) }} title={`ঠিকানা ${d.reverse}`} />
                         <div className="bg-amber-500" style={{ height: seg(d.route) }} title={`রুট ${d.route}`} />
+                        <div className="bg-violet-500" style={{ height: seg(d.map) }} title={`ম্যাপ ${d.map}`} />
                       </div>
                       <span className="text-[10.5px] text-fg-3">{new Date(d.day).toLocaleDateString("bn-BD", { day: "numeric", month: "short" })}</span>
                     </div>
@@ -296,6 +334,7 @@ export default function AdminDashboard() {
                 <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-accent" /> সার্চ</span>
                 <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-emerald-500" /> ঠিকানা</span>
                 <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-500" /> রুট</span>
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-violet-500" /> ম্যাপ</span>
               </div>
             </section>
 
@@ -368,6 +407,7 @@ export default function AdminDashboard() {
                 [
                   ["search", "সার্চে Barikoi", "জায়গা আর ঠিকানা খোঁজা"],
                   ["reverse", "ঠিকানায় Barikoi", "ম্যাপে চাপলে জায়গার নাম"],
+                  ["map", "ম্যাপে Barikoi", "Barikoi-র নিজের ম্যাপ, বাংলা নাম আর দোকানপাট সহ"],
                   ["route", "রুটে Barikoi", "দিকনির্দেশনা আর নেভিগেশন"],
                   ["localFirst", "আগে নিজের তালিকা", "চালু থাকলে নিজের ১৭ হাজার জায়গায় যথেষ্ট মিললে Barikoi কল হয় না"],
                 ] as const
