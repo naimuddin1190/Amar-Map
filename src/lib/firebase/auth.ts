@@ -32,8 +32,16 @@ export function initAuth() {
       unsub = authMod.onAuthStateChanged(auth, (u) => {
         stopSync?.();
         stopSync = null;
+        customPhoto = null;
         useAppStore.setState({ authReady: true, user: u ? toAppUser(u) : null });
-        if (u) stopSync = startSavedSync(u.uid);
+        if (u) {
+          const stopPlaces = startSavedSync(u.uid);
+          const stopProfile = watchProfile(u.uid);
+          stopSync = () => {
+            stopPlaces();
+            stopProfile();
+          };
+        }
       });
     })
     .catch(() => useAppStore.setState({ authReady: true }));
@@ -63,13 +71,78 @@ export async function emailSignIn(email: string, password: string) {
   await authMod.signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
+/** A photo the user uploaded (kept in Firestore users/{uid}); wins over Google's. */
+let customPhoto: string | null = null;
+
+function watchProfile(uid: string): () => void {
+  let unsub = () => {};
+  let stopped = false;
+  fb().then(({ db, fs }) => {
+    if (stopped) return;
+    unsub = fs.onSnapshot(
+      fs.doc(db, "users", uid),
+      (d) => {
+        const photo = (d.data()?.photo as string | undefined) ?? null;
+        customPhoto = photo;
+        const cur = useAppStore.getState().user;
+        if (cur?.uid === uid) {
+          fb().then(({ auth }) => {
+            if (auth.currentUser?.uid === uid) useAppStore.setState({ user: toAppUser(auth.currentUser) });
+          });
+        }
+      },
+      () => {},
+    );
+  });
+  return () => {
+    stopped = true;
+    unsub();
+  };
+}
+
+/** Square-crops and shrinks a picked image to a small JPEG (about 20-40 KB). */
+async function toAvatarDataUrl(file: File, size = 256): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  const side = Math.min(bmp.width, bmp.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, size, size);
+  bmp.close();
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+export async function uploadProfilePhoto(file: File) {
+  if (!file.type.startsWith("image/")) throw Object.assign(new Error("not image"), { code: "app/not-image" });
+  const { auth, db, fs } = await fb();
+  const u = auth.currentUser;
+  if (!u) return;
+  const photo = await toAvatarDataUrl(file);
+  await fs.setDoc(fs.doc(db, "users", u.uid), { photo, updatedAt: Date.now() }, { merge: true });
+}
+
+export async function removeProfilePhoto() {
+  const { auth, db, fs } = await fb();
+  const u = auth.currentUser;
+  if (!u) return;
+  await fs.setDoc(fs.doc(db, "users", u.uid), { photo: fs.deleteField(), updatedAt: Date.now() }, { merge: true });
+}
+
+export async function updateDisplayName(name: string) {
+  const { auth, authMod } = await fb();
+  if (!auth.currentUser || !name.trim()) return;
+  await authMod.updateProfile(auth.currentUser, { displayName: name.trim() });
+  await refreshUser();
+}
+
 function toAppUser(u: User): AppUser {
   return {
     uid: u.uid,
     name: u.displayName,
     email: u.email,
     phone: u.phoneNumber,
-    photo: u.photoURL,
+    photo: customPhoto ?? u.photoURL,
     emailVerified: u.emailVerified,
     hasPassword: u.providerData.some((p) => p.providerId === "password"),
   };
@@ -190,6 +263,10 @@ export function authErrorKey(e: unknown): DictKey {
     case "auth/operation-not-allowed":
     case "auth/billing-not-enabled":
       return "err_methodOff";
+    case "app/not-image":
+      return "err_notImage";
+    case "permission-denied":
+      return "err_rulesOld";
     case "auth/network-request-failed":
       return "err_network";
     default:

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Cloud, Copy, KeyRound, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Camera, Check, Cloud, Copy, KeyRound, Pencil, Trash2, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
 import clsx from "clsx";
 import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
@@ -13,6 +13,9 @@ import {
   emailSignUp,
   finishEmailLink,
   refreshUser,
+  removeProfilePhoto,
+  updateDisplayName,
+  uploadProfilePhoto,
   resendVerification,
   setAccountPassword,
   resetPassword,
@@ -90,13 +93,94 @@ export default function AccountSheet() {
 function Profile() {
   const t = useT();
   const user = useAppStore((s) => s.user)!;
+  const showToast = useAppStore((s) => s.showToast);
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(user.name ?? "");
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const pick = async (file?: File) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      await uploadProfilePhoto(file);
+      showToast(t("photoSaved"));
+      haptic(20);
+    } catch (e) {
+      showToast(t(authErrorKey(e)));
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
   return (
     <div className="rounded-2xl border border-line bg-surface-2 p-4">
       <div className="flex items-center gap-3">
-        <Avatar size={52} />
-        <div className="min-w-0">
-          <div className="truncate text-base font-semibold">{user.name || user.phone || user.email}</div>
-          <div className="truncate text-sm text-fg-3">{user.name ? user.email || user.phone : ""}</div>
+        <div className="relative shrink-0">
+          <button
+            onClick={() => (user.photo ? setMenu(!menu) : fileRef.current?.click())}
+            className="relative block rounded-full ring-2 ring-accent/40 ring-offset-2 ring-offset-surface-2"
+            aria-label={t(user.photo ? "changePhoto" : "uploadPhoto")}
+          >
+            <Avatar size={64} />
+            <span className="absolute -bottom-0.5 -right-0.5 grid size-7 place-items-center rounded-full border-2 border-surface-solid bg-accent text-white">
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <Camera size={13} />}
+            </span>
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+          {menu && (
+            <div className="absolute left-0 top-full z-10 mt-2 w-44 overflow-hidden rounded-xl border border-line bg-surface-solid shadow-panel">
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  fileRef.current?.click();
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm hover:bg-surface-3"
+              >
+                <Camera size={15} /> {t("changePhoto")}
+              </button>
+              <button
+                onClick={async () => {
+                  setMenu(false);
+                  await removeProfilePhoto().catch((e) => showToast(t(authErrorKey(e))));
+                }}
+                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-danger hover:bg-danger/10"
+              >
+                <Trash2 size={15} /> {t("removePhoto")}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          {editing ? (
+            <form
+              className="flex items-center gap-1.5"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                await updateDisplayName(name).catch(() => {});
+                setEditing(false);
+              }}
+            >
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoFocus
+                className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-surface-solid px-3 text-base outline-none focus:border-accent"
+                aria-label={t("yourName")}
+              />
+              <button type="submit" className="grid size-10 place-items-center rounded-lg bg-accent text-white" aria-label={t("save")}>
+                <Check size={16} />
+              </button>
+            </form>
+          ) : (
+            <button onClick={() => setEditing(true)} className="group flex max-w-full items-center gap-1.5 text-left" aria-label={t("editName")}>
+              <span className="truncate text-base font-semibold">{user.name || user.phone || user.email}</span>
+              <Pencil size={13} className="shrink-0 text-fg-3 group-hover:text-fg" />
+            </button>
+          )}
+          <div className="truncate text-sm text-fg-3">{user.email || user.phone}</div>
         </div>
       </div>
       <div className="mt-3 flex items-center gap-2 rounded-xl bg-ok/10 px-3 py-2 text-xs font-medium text-ok">

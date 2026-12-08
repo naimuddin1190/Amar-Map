@@ -44,7 +44,8 @@ app uses free public services, which are fine for development only.
 
 ## Accounts (Phase 3)
 
-- Sign in with Google, email/password or a Bangladeshi phone number (SMS code). The map works without signing in.
+- Sign in with Google (one tap), email + password (sign-up form with email verification) or an emailed sign-in link. The map works without signing in.
+- Profile: upload, change or remove a photo (shrunk to a small JPEG in Firestore), edit name, set or change password.
 - Saved places sync to the account (merged with the ones already on the device).
 - Share live location: a link anyone can open to see you move, with destination and arrival time when you have a route; ends after 15 min, 1 h or 4 h, or when you stop it.
 - Setup: put the Firebase web config in `.env.local` (see `.env.example`), turn on Google, Email/Password and Phone in Authentication, create Firestore, and publish `firestore.rules`. Add your live domain under Authentication → Settings → Authorized domains.
