@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { OSRM_BASE, upstreamJSON } from "@/lib/server/upstream";
+import { barikoiRoute } from "@/lib/server/barikoi";
 import type { LngLat, Route, RouteStep, TravelMode } from "@/lib/types";
 
 // The FOSSGIS server exposes one OSRM instance per profile. A self-hosted
@@ -61,7 +62,17 @@ export async function POST(req: NextRequest) {
   const url = `${OSRM_BASE}/${PROFILE_PATH[mode]}/route/v1/driving/${path}?${params}`;
 
   try {
-    const data = await upstreamJSON<{ code: string; routes?: OsrmRoute[] }>(url, { ttlMs: 5 * 60_000 });
+    // Barikoi first (Bangladesh roads, motorcycle profile), the OSM router as a fallback.
+    let data: { code: string; routes?: OsrmRoute[] } | null = null;
+    let source = "osm";
+    try {
+      data = await barikoiRoute<{ code: string; routes?: OsrmRoute[] }>(coords as LngLat[], mode);
+      if (data && (data.code !== "Ok" || !data.routes?.length)) data = null;
+    } catch {
+      data = null;
+    }
+    if (data) source = "barikoi";
+    data ??= await upstreamJSON<{ code: string; routes?: OsrmRoute[] }>(url, { ttlMs: 5 * 60_000 });
     if (data.code !== "Ok" || !data.routes?.length) {
       return NextResponse.json({ routes: [], error: data.code }, { status: 404 });
     }
@@ -84,7 +95,7 @@ export async function POST(req: NextRequest) {
       const summary = r.legs.map((l) => l.summary).filter(Boolean).join(", ");
       return { distance: r.distance, duration: r.duration, geometry: r.geometry, steps, summary };
     });
-    return NextResponse.json({ routes });
+    return NextResponse.json({ routes, source });
   } catch {
     return NextResponse.json({ routes: [], error: "routing_unavailable" }, { status: 502 });
   }

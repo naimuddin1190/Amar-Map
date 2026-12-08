@@ -9,6 +9,7 @@ import { flyTo } from "@/lib/map/instance";
 import { placeLabel, tripTime } from "@/lib/trips";
 import { shareOnWhatsApp } from "@/lib/tripImage";
 import WhatsAppIcon from "../trips/WhatsAppIcon";
+import { useFeatures } from "@/lib/features";
 
 export default function SavedPanel() {
   const t = useT();
@@ -21,7 +22,9 @@ export default function SavedPanel() {
   const selectPlace = useAppStore((s) => s.selectPlace);
   const directionsTo = useAppStore((s) => s.directionsTo);
   const setPanelOpen = useAppStore((s) => s.setPanelOpen);
-  const [tab, setTab] = useState<"places" | "trips">("places");
+  const [tabState, setTab] = useState<"places" | "trips">("places");
+  const tripsOn = useFeatures((f) => f.trips);
+  const tab = tripsOn ? tabState : "places";
 
   return (
     <div className="flex flex-col gap-3 p-4">
@@ -34,7 +37,7 @@ export default function SavedPanel() {
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-3 p-1" role="tablist">
+      {tripsOn && <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface-3 p-1" role="tablist">
         {(["places", "trips"] as const).map((id) => (
           <button
             key={id}
@@ -51,7 +54,7 @@ export default function SavedPanel() {
             <span className="rounded-full bg-accent/12 px-1.5 text-[11px] text-accent">{id === "places" ? saved.length : trips.length}</span>
           </button>
         ))}
-      </div>
+      </div>}
 
       {tab === "places" && (
         <>

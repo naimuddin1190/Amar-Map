@@ -37,8 +37,9 @@ export async function searchPlaces(
   if (coord) return [coord];
   const p = new URLSearchParams({ q, lang });
   if (near) {
-    p.set("lat", near.lat.toFixed(4));
-    p.set("lng", near.lng.toFixed(4));
+    // ~10 km is plenty for "near me" ranking and lets the CDN reuse answers.
+    p.set("lat", near.lat.toFixed(1));
+    p.set("lng", near.lng.toFixed(1));
   }
   const data = await getJSON<{ places: Place[] }>(`/api/search?${p}`, { signal });
   return data.places;

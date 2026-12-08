@@ -1,5 +1,6 @@
 "use client";
 
+import { useFeatures } from "@/lib/features";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, Cloud, Copy, KeyRound, Pencil, Trash2, UserPlus, Loader2, LogOut, Mail, MailCheck, Moon, Radio, Share2, Sun, X } from "lucide-react";
 import clsx from "clsx";
@@ -34,6 +35,7 @@ export default function AccountSheet() {
   const setOpen = useAppStore((s) => s.setAccountOpen);
   const user = useAppStore((s) => s.user);
   const authReady = useAppStore((s) => s.authReady);
+  const liveShareOn = useFeatures((f) => f.liveShare);
 
   useEffect(() => {
     if (!open) return;
@@ -73,7 +75,7 @@ export default function AccountSheet() {
             </div>
           )}
           {firebaseEnabled && authReady && (user ? <Profile /> : <SignIn />)}
-          {firebaseEnabled && authReady && <LiveShareCard />}
+          {firebaseEnabled && authReady && liveShareOn && <LiveShareCard />}
           <SettingsCard />
           {user && <PasswordCard />}
           {user && (

@@ -36,6 +36,8 @@ import { mapPadding } from "@/lib/ui/viewport";
 import { clearReach, REACH_COLORS, showReach } from "@/lib/reach";
 import { MODES } from "./DirectionsPanel";
 import ReturnLaterCard from "../trips/ReturnLaterCard";
+import { Megaphone } from "lucide-react";
+import { useFeatures } from "@/lib/features";
 
 const CATS: { id: NearbyCategory; icon: typeof Utensils; color: string }[] = [
   { id: "restaurant", icon: Utensils, color: "from-orange-400 to-rose-500 shadow-orange-500/30" },
@@ -93,6 +95,8 @@ export default function ExplorePanel() {
   const setNearby = useAppStore((s) => s.setNearby);
   const selectPlace = useAppStore((s) => s.selectPlace);
   const userName = useAppStore((s) => s.user?.name?.split(" ")[0] ?? "");
+  const f = useFeatures();
+  const notice = (lang === "bn" ? f.noticeBn || f.noticeEn : f.noticeEn || f.noticeBn).trim();
   const [loadingCat, setLoadingCat] = useState<NearbyCategory | null>(null);
 
   const runNearby = async (c: NearbyCategory) => {
@@ -130,7 +134,13 @@ export default function ExplorePanel() {
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <ReachSection />
+      {f.reach && <ReachSection />}
+      {notice && !selected && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-[13px] leading-relaxed">
+          <Megaphone size={17} className="mt-0.5 shrink-0 text-amber-500" />
+          <span className="whitespace-pre-line">{notice}</span>
+        </div>
+      )}
       {selected ? (
         <PlaceCard place={selected} onClose={() => selectPlace(null)} />
       ) : (
@@ -152,10 +162,10 @@ export default function ExplorePanel() {
           </button>
         </div>
       )}
-      {!selected && <ReturnLaterCard />}
-      {!selected && <QuickRoute />}
+      {!selected && f.directions && <ReturnLaterCard />}
+      {!selected && f.directions && <QuickRoute />}
 
-      <div>
+      {f.nearby && (<div>
         <div className="mb-2 flex items-baseline justify-between px-1">
           <h3 className="text-sm font-semibold">{t("nearby")}</h3>
           <span className="text-[11px] text-fg-3">{t("nearbyHint")}</span>
@@ -177,7 +187,7 @@ export default function ExplorePanel() {
             </button>
           ))}
         </div>
-      </div>
+      </div>)}
 
       {category && results.length > 0 && (
         <div>
@@ -227,6 +237,7 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
   const lang = useAppStore((s) => s.lang);
   const directionsTo = useAppStore((s) => s.directionsTo);
   const directionsFrom = useAppStore((s) => s.directionsFrom);
+  const feat = useFeatures();
   const showToast = useAppStore((s) => s.showToast);
   const toggleSaved = useAppStore((s) => s.toggleSaved);
   const isSaved = useAppStore((s) => s.savedPlaces.some((x) => x.id === place.id));
@@ -264,6 +275,7 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
         </button>
       </div>
       <div className="mt-4 flex flex-wrap gap-2">
+        {feat.directions && (<>
         <button
           onClick={() => directionsTo(place)}
           className="btn-primary flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold md:h-10 md:w-auto md:flex-1"
@@ -276,6 +288,7 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
         >
           {t("fromHere")}
         </button>
+        </>)}
         <button
           onClick={copy}
           className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
@@ -284,14 +297,14 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
         >
           {copied ? <Check size={16} className="text-ok" /> : <Copy size={16} />}
         </button>
-        <button
+        {feat.reach && <button
           onClick={() => showReach(place, useAppStore.getState().mode)}
           className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
           title={t("reach")}
           aria-label={t("reach")}
         >
           <Timer size={16} />
-        </button>
+        </button>}
         <button
           onClick={share}
           className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"

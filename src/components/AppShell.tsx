@@ -16,6 +16,7 @@ import WatchCard from "./account/WatchCard";
 import { initAuth } from "@/lib/firebase/auth";
 import { watchShare } from "@/lib/firebase/live";
 import { useResumeNav } from "@/lib/nav/useResumeNav";
+import { watchFeatures } from "@/lib/features";
 import ArrivalSheet from "./trips/ArrivalSheet";
 import TripReceipt from "./trips/TripReceipt";
 
@@ -34,6 +35,7 @@ export default function AppShell() {
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => initAuth(), []);
+  useEffect(() => watchFeatures(), []);
 
   // A shared live-location link: /?live=<id>
   const [liveId, setLiveId] = useState(() => new URLSearchParams(location.search).get("live"));

@@ -120,6 +120,21 @@ export function restartLocationWatch() {
 
 const remoteCache = new Map<string, Place[]>();
 
+/** "Built-in list first" setting from the admin dashboard (on until we hear otherwise). */
+let localFirst = true;
+let configLoad: Promise<void> | null = null;
+function loadSearchConfig() {
+  configLoad ??= fetch("/api/config")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((c: { localFirst?: boolean } | null) => {
+      if (c && typeof c.localFirst === "boolean") localFirst = c.localFirst;
+    })
+    .catch(() => {});
+  return configLoad;
+}
+/** With this many matches in the built-in list, the online search is skipped. */
+const LOCAL_ENOUGH = 4;
+
 /** Two results that are the same place (same name, within ~300 m). */
 function samePlace(a: Place, b: Place) {
   return a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && Math.abs(a.lat - b.lat) + Math.abs(a.lng - b.lng) < 0.004;
@@ -146,8 +161,24 @@ export function usePlaceSearch(query: string) {
     };
   }, [indexReady]);
 
+  const local = useMemo(
+    () => (indexReady && q.length >= 2 && !parseCoordinates(q) ? searchLocal(q, lang, mapCenter()) : []),
+    [indexReady, q, lang],
+  );
+  // Online search costs calls: only when the built-in list has little for this
+  // text, and only once typing pauses.
+  const [, setConfigTick] = useState(0);
   useEffect(() => {
-    if (q.length < 2 || remoteCache.has(key)) return;
+    let alive = true;
+    loadSearchConfig().then(() => alive && setConfigTick(1));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const enoughLocal = localFirst && local.length >= LOCAL_ENOUGH;
+
+  useEffect(() => {
+    if (q.length < 3 || enoughLocal || remoteCache.has(key)) return;
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       searchPlaces(q, lang, mapCenter(), ctrl.signal)
@@ -159,20 +190,15 @@ export function usePlaceSearch(query: string) {
         .catch((e: unknown) => {
           if ((e as Error).name !== "AbortError") setState({ key, results: [] });
         });
-    }, 220);
+    }, 450);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, lang, key]);
-
-  const local = useMemo(
-    () => (indexReady && q.length >= 2 && !parseCoordinates(q) ? searchLocal(q, lang, mapCenter()) : []),
-    [indexReady, q, lang],
-  );
+  }, [q, lang, key, enoughLocal]);
 
   if (q.length < 2) return { results: [] as Place[], loading: false };
-  const remote = remoteCache.get(key) ?? (state.key === key ? state.results : null);
+  const remote = enoughLocal ? [] : (remoteCache.get(key) ?? (state.key === key ? state.results : null));
   const merged = [...local, ...(remote ?? []).filter((r) => !local.some((l) => samePlace(l, r)))].slice(0, 10);
-  return { results: merged, loading: remote === null && local.length === 0 };
+  return { results: merged, loading: remote === null && local.length === 0 && q.length >= 3 };
 }

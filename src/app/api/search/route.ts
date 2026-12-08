@@ -1,6 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { NOMINATIM_BASE, PHOTON_BASE, num, upstreamJSON } from "@/lib/server/upstream";
+import { barikoiSearch } from "@/lib/server/barikoi";
 import type { Place } from "@/lib/types";
+
+// Same query, same answer for a day: the CDN keeps it so Barikoi calls aren't repeated.
+const CACHE = { "cache-control": "public, s-maxage=86400, stale-while-revalidate=604800" };
 
 const BBOX = "88.0,20.5,92.7,26.7";
 
@@ -60,6 +64,14 @@ export async function GET(req: NextRequest) {
   const lat = num(sp.get("lat"), -90, 90);
   const lng = num(sp.get("lng"), -180, 180);
 
+  // Barikoi knows Bangladesh best (houses, shops, Bangla names), within its daily budget.
+  try {
+    const places = await barikoiSearch(q, lang);
+    if (places?.length) return NextResponse.json({ places, source: "barikoi" }, { headers: CACHE });
+  } catch {
+    // fall through to the OSM geocoders
+  }
+
   // Photon is built for type-ahead. It has no Bangla language option, so for
   // Bangla we ask for the "default" (local OSM name), which in Bangladesh is
   // usually Bangla.
@@ -73,7 +85,7 @@ export async function GET(req: NextRequest) {
     // Photon is sometimes very slow; give up quickly and use Nominatim instead.
     const data = await upstreamJSON<{ features: PhotonFeature[] }>(`${PHOTON_BASE}/api/?${p}`, { timeoutMs: 4000 });
     const places = data.features.map(photonToPlace).filter((x): x is Place => !!x);
-    if (places.length) return NextResponse.json({ places });
+    if (places.length) return NextResponse.json({ places }, { headers: CACHE });
   } catch {
     // fall through to Nominatim
   }
@@ -87,7 +99,7 @@ export async function GET(req: NextRequest) {
       "accept-language": lang === "bn" ? "bn,en" : "en,bn",
     });
     const data = await upstreamJSON<NominatimItem[]>(`${NOMINATIM_BASE}/search?${p}`);
-    return NextResponse.json({ places: data.map(nominatimToPlace) });
+    return NextResponse.json({ places: data.map(nominatimToPlace) }, { headers: CACHE });
   } catch {
     return NextResponse.json({ places: [], error: "search_unavailable" }, { status: 502 });
   }

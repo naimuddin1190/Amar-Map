@@ -6,6 +6,7 @@ import { useAppStore } from "@/lib/store";
 import { useT, type DictKey } from "@/lib/i18n";
 import type { PanelId } from "@/lib/types";
 import { haptic } from "@/lib/ui/viewport";
+import { useFeatures } from "@/lib/features";
 
 const ITEMS: { id: PanelId | "live"; icon: typeof Compass; label: DictKey; soon?: boolean }[] = [
   { id: "explore", icon: Compass, label: "explore" },
@@ -23,7 +24,9 @@ export default function SideRail() {
   const openPanel = useAppStore((s) => s.openPanel);
   const setPanelOpen = useAppStore((s) => s.setPanelOpen);
   const navigating = useAppStore((s) => s.nav.active);
+  const f = useFeatures();
   if (navigating) return null;
+  const shown = (id: string) => (id === "explore" || id === "live" ? true : f[id as "directions" | "measure" | "saved" | "layers"]);
 
   return (
     <nav
@@ -34,7 +37,7 @@ export default function SideRail() {
         "md:inset-x-auto md:bottom-auto md:left-3 md:top-[76px] md:w-[78px] md:flex-col md:justify-start md:gap-1 md:p-2",
       )}
     >
-      {ITEMS.map(({ id, icon: Icon, label, soon }) => {
+      {ITEMS.filter((i) => shown(i.id)).map(({ id, icon: Icon, label, soon }) => {
         const active = !soon && panel === id && panelOpen;
         return (
           <button

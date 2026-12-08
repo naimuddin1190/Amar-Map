@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { NOMINATIM_BASE, num, upstreamJSON } from "@/lib/server/upstream";
+import { barikoiReverse } from "@/lib/server/barikoi";
 import type { Place } from "@/lib/types";
+
+const CACHE = { "cache-control": "public, s-maxage=86400, stale-while-revalidate=604800" };
 
 interface NominatimReverse {
   osm_type?: string;
@@ -25,6 +28,13 @@ export async function GET(req: NextRequest) {
   // Round to ~10 m so nearby clicks share the cache.
   const rLat = lat.toFixed(4);
   const rLng = lng.toFixed(4);
+  try {
+    const bk = await barikoiReverse(lat, lng, lang);
+    if (bk && bk.name) return NextResponse.json({ place: bk, source: "barikoi" }, { headers: CACHE });
+  } catch {
+    // fall through to Nominatim
+  }
+
   try {
     const p = new URLSearchParams({
       lat: rLat,
@@ -54,7 +64,7 @@ export async function GET(req: NextRequest) {
       lng,
       category: d.category && d.type ? `${d.category}:${d.type}` : undefined,
     };
-    return NextResponse.json({ place });
+    return NextResponse.json({ place }, { headers: CACHE });
   } catch {
     return NextResponse.json({ place: null, error: "reverse_unavailable" }, { status: 502 });
   }

@@ -9,6 +9,7 @@ import { reverseGeocode } from "@/lib/geo/client";
 import { placeLabel } from "@/lib/trips";
 import TripDetails from "./TripDetails";
 import TripActions from "./TripActions";
+import { useFeatures } from "@/lib/features";
 
 /** Shown when a trip ends: what the trip was, save it, and the way back. */
 export default function ArrivalSheet() {
@@ -18,6 +19,7 @@ export default function ArrivalSheet() {
   const user = useAppStore((s) => s.user);
   const saved = useAppStore((s) => (arrival ? s.trips.some((x) => x.id === arrival.id) : false));
   const [backLater, setBackLater] = useState(false);
+  const tripsOn = useFeatures((f) => f.trips);
 
   // "My location" has no name: look up the area where the trip began.
   const fromId = arrival?.id;
@@ -76,7 +78,11 @@ export default function ArrivalSheet() {
           <TripDetails trip={arrival} />
 
           {/* save */}
-          {saved ? (
+          {!tripsOn ? (
+            <button onClick={close} className="btn-primary h-12 rounded-2xl text-[15px] font-semibold">
+              {t("done")}
+            </button>
+          ) : saved ? (
             <div className="flex flex-col gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/8 p-3">
               <span className="flex items-center gap-2 text-[14px] font-semibold text-emerald-600 dark:text-emerald-400">
                 <BookmarkCheck size={18} /> {t("tripSaved")}
