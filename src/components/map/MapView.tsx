@@ -490,6 +490,29 @@ export default function MapView() {
     (map.getSource("am-reach") as GeoJSONSource).setData(reachData ?? EMPTY);
   }, [reachData, styleTick, dark]);
 
+  // ---- someone's shared live location ----
+  const watching = useAppStore((s) => s.watching);
+  const friendMarker = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!watching) {
+      friendMarker.current?.remove();
+      friendMarker.current = null;
+      return;
+    }
+    const ended = !watching.active || watching.expiresAt < Date.now();
+    if (!friendMarker.current) {
+      friendMarker.current = new maplibregl.Marker({ element: el("am-friend") }).setLngLat([watching.lng, watching.lat]).addTo(map);
+    } else {
+      friendMarker.current.setLngLat([watching.lng, watching.lat]);
+    }
+    const node = friendMarker.current.getElement();
+    node.textContent = (watching.name || "?").trim().charAt(0).toUpperCase();
+    node.classList.toggle("ended", ended);
+    node.title = watching.name;
+  }, [watching]);
+
   // ---- user location ----
   const userMarker = useRef<maplibregl.Marker | null>(null);
   useEffect(() => {

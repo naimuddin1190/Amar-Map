@@ -30,6 +30,7 @@ export default function MapControls() {
   const hasFix = useAppStore((s) => !!s.userLocation);
   const [bearing, setBearing] = useState(0);
   const sheetFull = useAppStore((s) => s.sheetFull);
+  const watchingCard = useAppStore((s) => !!s.watchingId);
 
   useEffect(() => {
     const map = getMap();
@@ -46,6 +47,8 @@ export default function MapControls() {
       className={clsx(
         "absolute right-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+60px)] z-20 flex flex-col gap-2 md:right-3 md:top-1/2 md:-translate-y-1/2",
         "transition-opacity duration-200",
+        // phones: make room for the live-location card
+        watchingCard && "max-md:top-[calc(max(0.625rem,env(safe-area-inset-top))+136px)]",
         sheetFull && "pointer-events-none opacity-0",
       )}
     >

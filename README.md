@@ -42,6 +42,13 @@ app uses free public services, which are fine for development only.
 - Navigation: car stays on the route (map-matched GPS), low buildings and a wide route ribbon while driving, screen kept awake
 - "How far can I go": 10/20/30-minute areas (5/10/15 walking) around any place, from the place card
 
+## Accounts (Phase 3)
+
+- Sign in with Google, email/password or a Bangladeshi phone number (SMS code). The map works without signing in.
+- Saved places sync to the account (merged with the ones already on the device).
+- Share live location: a link anyone can open to see you move, with destination and arrival time when you have a route; ends after 15 min, 1 h or 4 h, or when you stop it.
+- Setup: put the Firebase web config in `.env.local` (see `.env.example`), turn on Google, Email/Password and Phone in Authentication, create Firestore, and publish `firestore.rules`. Add your live domain under Authentication → Settings → Authorized domains.
+
 ## Project layout
 
 ```

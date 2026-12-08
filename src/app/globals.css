@@ -256,3 +256,37 @@ html[lang="bn"] body {
     -webkit-touch-callout: none;
   }
 }
+
+/* ---------- account sheet / live location ---------- */
+@keyframes am-sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.am-friend {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #10b981, #0d9488);
+  color: #fff;
+  font-weight: 700;
+  font-size: 18px;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.25), 0 10px 24px -8px rgba(0, 0, 0, 0.5);
+}
+.am-friend.ended { background: #64748b; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.5); }
+.am-friend::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+  border-radius: 9999px;
+  border: 2px solid rgba(16, 185, 129, 0.6);
+  animation: am-ring 1.8s ease-out infinite;
+}
+@keyframes am-ring {
+  from { scale: 0.7; opacity: 1; }
+  to { scale: 1.5; opacity: 0; }
+}
+.am-friend.ended::after { display: none; }

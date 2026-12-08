@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useAppStore } from "@/lib/store";
 import { useRouting } from "@/lib/hooks";
 import { useT } from "@/lib/i18n";
@@ -11,6 +11,10 @@ import SideRail from "./SideRail";
 import PanelHost from "./panels/PanelHost";
 import Toast from "./Toast";
 import NavigationHUD from "./nav/NavigationHUD";
+import AccountSheet from "./account/AccountSheet";
+import WatchCard from "./account/WatchCard";
+import { initAuth } from "@/lib/firebase/auth";
+import { watchShare } from "@/lib/firebase/live";
 
 export default function AppShell() {
   const theme = useAppStore((s) => s.theme);
@@ -25,6 +29,21 @@ export default function AppShell() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
+  useEffect(() => initAuth(), []);
+
+  // A shared live-location link: /?live=<id>
+  const [liveId, setLiveId] = useState(() => new URLSearchParams(location.search).get("live"));
+  useEffect(() => {
+    if (!liveId) return;
+    return watchShare(liveId);
+  }, [liveId]);
+  const closeWatch = () => {
+    const u = new URL(location.href);
+    u.searchParams.delete("live");
+    history.replaceState(null, "", u);
+    setLiveId(null);
+  };
+
   useEffect(() => {
     // Service worker only in production builds; in dev it would cache stale code.
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
@@ -41,7 +60,9 @@ export default function AppShell() {
       <SideRail />
       <PanelHost />
       {!navigating && <MapControls />}
+      {!navigating && liveId && <WatchCard onClose={closeWatch} />}
       <NavigationHUD />
+      <AccountSheet />
       <Toast />
       <footer className="pointer-events-none absolute bottom-0 left-0 right-0 hidden justify-between px-4 py-1.5 text-[11px] text-fg-3 md:flex">
         <span className="pointer-events-auto">

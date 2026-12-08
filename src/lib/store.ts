@@ -13,6 +13,29 @@ import type {
   TravelMode,
 } from "./types";
 
+export interface AppUser {
+  uid: string;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  photo: string | null;
+}
+
+/** Someone's shared live location, as the viewer sees it. */
+export interface SharedLocation {
+  id: string;
+  name: string;
+  lng: number;
+  lat: number;
+  heading: number | null;
+  speed: number | null;
+  updatedAt: number;
+  expiresAt: number;
+  active: boolean;
+  dest?: { name: string; lng: number; lat: number } | null;
+  etaAt?: number | null;
+}
+
 export interface ReachState {
   center: Place;
   mode: TravelMode;
@@ -104,6 +127,17 @@ interface AppState {
   setNearby: (c: NearbyCategory | null, results: Place[]) => void;
   /** "How far can I go" areas around a place. */
   reach: ReachState | null;
+  // accounts
+  user: AppUser | null;
+  authReady: boolean;
+  accountOpen: boolean;
+  setAccountOpen: (v: boolean) => void;
+  /** My live-location share while it runs. */
+  liveShare: { id: string; expiresAt: number } | null;
+  /** A share I'm watching (opened from a link). */
+  watching: SharedLocation | null;
+  watchingId: string | null;
+  watchFailed: boolean;
   setReach: (r: ReachState | null) => void;
   setWaypoint: (i: number, p: Place | null) => void;
   addWaypoint: () => void;
@@ -198,6 +232,14 @@ export const useAppStore = create<AppState>()(
         set(selectedPlace ? { selectedPlace, panel: get().panel === "layers" ? "explore" : get().panel, panelOpen: true } : { selectedPlace }),
       setNearby: (nearbyCategory, results) => set({ nearbyCategory, results }),
       reach: null,
+      user: null,
+      authReady: false,
+      accountOpen: false,
+      setAccountOpen: (accountOpen) => set({ accountOpen }),
+      liveShare: null,
+      watching: null,
+      watchingId: null,
+      watchFailed: false,
       setReach: (reach) => set({ reach }),
       setWaypoint: (i, p) =>
         set((s) => {
