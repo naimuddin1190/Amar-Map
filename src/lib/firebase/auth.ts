@@ -1,6 +1,5 @@
 import type { User } from "firebase/auth";
 import { useAppStore, type AppUser } from "@/lib/store";
-import { isMobile } from "@/lib/ui/viewport";
 import type { DictKey } from "@/lib/i18n";
 import { fb, firebaseEnabled } from "./index";
 import { startSavedSync } from "./sync";
@@ -56,12 +55,14 @@ export async function signInWithGoogle() {
   const { auth, authMod } = await fb();
   const provider = new authMod.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  // Popups are unreliable in phone browsers and installed PWAs; redirect there.
-  if (isMobile()) return authMod.signInWithRedirect(auth, provider);
+  // Popup first everywhere: redirect sign-in breaks in browsers that partition
+  // third-party storage when the auth domain differs from the site's domain.
   try {
     await authMod.signInWithPopup(auth, provider);
   } catch (e) {
-    if (code(e) === "auth/popup-blocked") return authMod.signInWithRedirect(auth, provider);
+    const c = code(e);
+    if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment")
+      return authMod.signInWithRedirect(auth, provider);
     throw e;
   }
 }
@@ -269,7 +270,12 @@ export function authErrorKey(e: unknown): DictKey {
       return "err_rulesOld";
     case "auth/network-request-failed":
       return "err_network";
+    case "auth/api-key-not-valid.-please-pass-a-valid-api-key.":
+    case "auth/invalid-api-key":
+    case "auth/unauthorized-domain":
+      return "err_setup";
     default:
+      if (code(e)) console.warn("[auth]", code(e));
       return "err_generic";
   }
 }
