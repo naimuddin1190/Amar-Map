@@ -5,8 +5,9 @@ import { along, bbox, bearing, distance, length, lineSliceAlong, nearestPointOnL
 import { myLocationPlace, useAppStore } from "@/lib/store";
 import { getMap } from "@/lib/map/instance";
 import { navRibbonGradient, navRibbonMask, setRouteAhead, setSignals, setTurnArrow } from "@/lib/map/navStyle";
-import { locateMe } from "@/lib/hooks";
-import { translate } from "@/lib/i18n";
+import { locateMe, restartLocationWatch } from "@/lib/hooks";
+import { formatDistance, formatDuration, translate } from "@/lib/i18n";
+import { clearNavSession, closeNavNotification, saveNavSession, showNavNotification } from "./background";
 import { describeStep } from "@/lib/i18n/maneuver";
 import type { Lang, Place, Route, RouteStep, TravelMode } from "@/lib/types";
 import { haptic } from "@/lib/ui/viewport";
@@ -386,6 +387,61 @@ export function useNavigation() {
       useAppStore.setState({ waypoints: [myLocationPlace(userLocation), ...rest] });
     }
   }, [progress, prepared, userLocation, following, mode, nav.simulate]);
+
+  // ---- outside the app: saved trip, ongoing notification, GPS restart ----
+  const waypoints = useAppStore((s) => s.waypoints);
+  const realNav = nav.active && !nav.simulate;
+  useEffect(() => {
+    if (realNav) saveNavSession(waypoints, mode);
+  }, [realNav, waypoints, mode]);
+  // Only when a trip ends: on first load a saved trip is still waiting to resume.
+  const hadTrip = useRef(false);
+  useEffect(() => {
+    if (nav.active) {
+      hadTrip.current = true;
+      return;
+    }
+    if (!hadTrip.current) return;
+    hadTrip.current = false;
+    clearNavSession();
+    void closeNavNotification();
+  }, [nav.active]);
+
+  // The next turn in the notification shade, refreshed on each new step and as
+  // the distance changes (but not more than every few seconds).
+  const lastNote = useRef({ key: "", at: 0 });
+  useEffect(() => {
+    if (!realNav || !prepared || !progress) return;
+    const lang = useAppStore.getState().lang;
+    const title = progress.arrived
+      ? translate(lang, "arrived")
+      : `${formatDistance(lang, progress.distToStep)} · ${instructionFor(lang, prepared, progress.stepIndex)}`;
+    const eta = new Date(progress.etaMs).toLocaleTimeString(lang === "bn" ? "bn-BD" : "en-US", { hour: "numeric", minute: "2-digit" });
+    const body = `${formatDuration(lang, progress.remainingS)} · ${formatDistance(lang, progress.remainingM)} ${translate(lang, "remaining")} · ${translate(lang, "arrivalAt", { time: eta })}`;
+    const now = Date.now();
+    const key = `${progress.stepIndex}|${title}`;
+    const newStep = !lastNote.current.key.startsWith(`${progress.stepIndex}|`);
+    if (key === lastNote.current.key || (!newStep && now - lastNote.current.at < 4000)) return;
+    lastNote.current = { key, at: now };
+    void showNavNotification(title, body, translate(lang, "endTrip"));
+  }, [realNav, prepared, progress]);
+
+  // Back in the app (or screen on again): the phone paused GPS meanwhile, so
+  // start it again if no fresh fix arrives straight away.
+  useEffect(() => {
+    if (!realNav) return;
+    const onShow = () => {
+      if (document.visibilityState !== "visible") return;
+      const u = useAppStore.getState().userLocation;
+      if (!u || Date.now() - u.time > 8000) void restartLocationWatch();
+    };
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("pageshow", onShow);
+    return () => {
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("pageshow", onShow);
+    };
+  }, [realNav]);
 
   // A fresh route arrived (after a reroute): allow rerouting again.
   useEffect(() => {

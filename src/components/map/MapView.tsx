@@ -27,6 +27,8 @@ import {
   tintBuildingsForSatellite,
   styleUrl,
 } from "@/lib/map/styles";
+import { addFlyovers } from "@/lib/map/flyovers";
+import { complexTextRequest, installComplexText } from "@/lib/map/complexText";
 import { applyNavTheme, ensureAheadChevrons, ensureTurnArrow, isNavStyle } from "@/lib/map/navStyle";
 import { BD_BOUNDS, DHAKA, reverseGeocode } from "@/lib/geo/client";
 import { formatDuration, translate } from "@/lib/i18n";
@@ -250,8 +252,10 @@ export default function MapView() {
     const last = fromHash ? null : lastKnownLocation();
     const playIntro = !fromHash && !last && !sessionStorage.getItem("am-intro");
     const lastView = last ? { ...DHAKA_VIEW(s.buildings3d), center: [last.lng, last.lat] as LngLat, zoom: 15 } : null;
+    installComplexText();
     const map = new maplibregl.Map({
       container: container.current,
+      transformRequest: complexTextRequest,
       style: initialUrl,
       // First visit in a session opens on all of Bangladesh, then flies to Dhaka.
       ...(fromHash
@@ -346,7 +350,9 @@ export default function MapView() {
     applyTerrain(map, terrain, dark);
     applyBuildings3d(map, buildings3d, dark);
     if (sat) tintBuildingsForSatellite(map);
-    if (isNavStyle(currentStyle.current)) applyNavTheme(map);
+    const nav = isNavStyle(currentStyle.current);
+    if (nav) applyNavTheme(map);
+    addFlyovers(map, nav ? "nav" : sat ? "satellite" : dark ? "dark" : "light");
     ensureOverlayLayers(map, dark);
   }, [styleTick, buildings3d, terrain, dark]);
 

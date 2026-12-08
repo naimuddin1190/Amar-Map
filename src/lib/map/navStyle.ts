@@ -42,7 +42,7 @@ const PX_PER_M_Z20 = 1 / 0.0685;
 
 /** Road width in px that matches the real road at every zoom (`scale` 1 = full width;
  *  a negative scale gives a left-hand line offset). */
-function width(scale = 1, add = 0): ExpressionSpecification {
+export function width(scale = 1, add = 0): ExpressionSpecification {
   const metres = ["match", ["get", "class"], ...Object.entries(WIDTH_M).flat(), 6] as unknown as ExpressionSpecification;
   const at = (z: number, floor: number): ExpressionSpecification => {
     const px: ExpressionSpecification = ["+", add, ["*", scale * PX_PER_M_Z20 * 2 ** (z - 20), metres]];
@@ -55,7 +55,8 @@ const isRoad: ExpressionSpecification = [
   "all",
   ["==", ["geometry-type"], "LineString"],
   ["in", ["get", "class"], ["literal", ROAD_CLASSES]],
-  ["!=", ["get", "brunnel"], "tunnel"],
+  // Tunnels are hidden; flyovers (bridges) get their own raised layers on top.
+  ["!", ["in", ["get", "brunnel"], ["literal", ["tunnel", "bridge"]]]],
 ];
 const isMajor: ExpressionSpecification = ["in", ["get", "class"], ["literal", MAJOR]];
 const twoWay: ExpressionSpecification = ["!=", ["get", "oneway"], 1];

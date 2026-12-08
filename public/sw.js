@@ -26,6 +26,24 @@ async function trimCache(name, max) {
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
 }
 
+// The navigation notification: tap to come back to the app, or end the trip.
+self.addEventListener("notificationclick", (event) => {
+  const stop = event.action === "stop-nav";
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const client = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (stop) {
+        if (client) client.postMessage({ type: "am-stop-nav" });
+        else return self.clients.openWindow("/?endtrip=1");
+        return;
+      }
+      if (client) return client.focus();
+      return self.clients.openWindow("/");
+    }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;

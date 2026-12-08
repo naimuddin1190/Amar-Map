@@ -15,6 +15,7 @@ import AccountSheet from "./account/AccountSheet";
 import WatchCard from "./account/WatchCard";
 import { initAuth } from "@/lib/firebase/auth";
 import { watchShare } from "@/lib/firebase/live";
+import { useResumeNav } from "@/lib/nav/useResumeNav";
 
 export default function AppShell() {
   const theme = useAppStore((s) => s.theme);
@@ -22,6 +23,7 @@ export default function AppShell() {
   const navigating = useAppStore((s) => s.nav.active);
   const t = useT();
   useRouting();
+  useResumeNav();
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");

@@ -110,6 +110,14 @@ export function locateMe(
   });
 }
 
+/** Starts the GPS watch again. Phones pause it while the app is in the background
+ *  and Chrome does not always resume it on its own. */
+export function restartLocationWatch() {
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+  watchId = null;
+  return locateMe({ fly: false, quiet: true });
+}
+
 const remoteCache = new Map<string, Place[]>();
 
 /** Two results that are the same place (same name, within ~300 m). */

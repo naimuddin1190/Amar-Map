@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { askNotificationPermission } from "@/lib/nav/background";
 import type { DictKey } from "@/lib/i18n/dict";
 import type {
   Basemap,
@@ -218,7 +219,10 @@ export const useAppStore = create<AppState>()(
         return !exists;
       },
       removeSaved: (id) => set((s) => ({ savedPlaces: s.savedPlaces.filter((x) => x.id !== id) })),
-      startNav: (simulate) => set({ nav: { active: true, simulate }, navFollow: true, panelOpen: false }),
+      startNav: (simulate) => {
+        if (!simulate) askNotificationPermission();
+        set({ nav: { active: true, simulate }, navFollow: true, panelOpen: false });
+      },
       stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true, navPose: null }),
       setVoiceOn: (voiceOn) => set({ voiceOn }),
 
