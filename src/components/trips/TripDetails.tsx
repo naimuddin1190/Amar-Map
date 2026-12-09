@@ -1,12 +1,20 @@
 "use client";
 
-import { Bike, Car, Footprints, type LucideIcon } from "lucide-react";
+import { Bike, Bus, Car, Footprints, TrainFront, type LucideIcon } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
 import { placeLabel, tripRows } from "@/lib/trips";
 import type { TravelMode, TripRecord } from "@/lib/types";
 
-const MODE_ICON: Record<TravelMode, LucideIcon> = { car: Car, motorcycle: Bike, bike: Bike, walk: Footprints };
+const MODE_ICON: Record<TravelMode, LucideIcon> = {
+  car: Car,
+  motorcycle: Bike,
+  cng: Car,
+  bus: Bus,
+  train: TrainFront,
+  bike: Bike,
+  walk: Footprints,
+};
 
 /** From → (stops) → to, then the trip's numbers in a tidy grid. */
 export default function TripDetails({ trip }: { trip: TripRecord }) {

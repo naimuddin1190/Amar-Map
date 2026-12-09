@@ -230,7 +230,9 @@ export default function MapView() {
   const panel = useAppStore((s) => s.panel);
   const bdHighlight = useAppStore((s) => s.bdHighlight);
   const navigating = useAppStore((s) => s.nav.active);
-  const travelMode = useAppStore((s) => s.mode);
+  const mode = useAppStore((s) => s.mode);
+  const navVehicle = useAppStore((s) => s.navVehicle);
+  const travelMode = navVehicle ?? mode;
 
   const dark = navigating || isDarkStyle(basemap, theme);
   const url = styleUrl(basemap, theme, navigating);

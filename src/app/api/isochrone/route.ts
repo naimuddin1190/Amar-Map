@@ -9,6 +9,9 @@ const VALHALLA_BASE = process.env.VALHALLA_BASE_URL ?? "https://valhalla1.openst
 const COSTING: Record<TravelMode, string> = {
   car: "auto",
   motorcycle: "motorcycle",
+  cng: "motor_scooter",
+  bus: "bus",
+  train: "auto",
   bike: "bicycle",
   walk: "pedestrian",
 };
@@ -16,6 +19,9 @@ const COSTING: Record<TravelMode, string> = {
 const REACH_MINUTES: Record<TravelMode, number[]> = {
   car: [10, 20, 30],
   motorcycle: [10, 20, 30],
+  cng: [10, 20, 30],
+  bus: [10, 20, 30],
+  train: [10, 20, 30],
   bike: [10, 20, 30],
   walk: [5, 10, 15],
 };

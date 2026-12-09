@@ -118,7 +118,15 @@ export async function barikoiReverse(lat: number, lng: number, lang: "bn" | "en"
   };
 }
 
-const PROFILE: Record<TravelMode, string> = { car: "car", motorcycle: "motorcycle", bike: "bike", walk: "foot" };
+const PROFILE: Record<TravelMode, string> = {
+  car: "car",
+  motorcycle: "motorcycle",
+  cng: "car",
+  bus: "car",
+  train: "car",
+  bike: "bike",
+  walk: "foot",
+};
 
 /** OSRM-style route response from Barikoi (same shape as OSRM's). */
 export async function barikoiRoute<T>(coords: LngLat[], mode: TravelMode): Promise<T | null> {

@@ -1,7 +1,7 @@
 export type Lang = "bn" | "en";
 export type ThemeMode = "dark" | "light";
 export type Basemap = "auto" | "satellite" | "streets" | "light" | "dark";
-export type TravelMode = "car" | "motorcycle" | "bike" | "walk";
+export type TravelMode = "car" | "motorcycle" | "cng" | "bus" | "train" | "bike" | "walk";
 export type PanelId = "explore" | "directions" | "layers" | "measure" | "saved";
 export type MeasureKind = "distance" | "area";
 
@@ -25,6 +25,8 @@ export interface RouteStep {
   type: string;
   modifier?: string;
   road: string;
+  /** Bangla name of the road or station, when known. */
+  roadBn?: string;
   distance: number;
   duration: number;
   exit?: number;

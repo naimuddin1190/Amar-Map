@@ -25,9 +25,15 @@ export function describeStep(
   steps: RouteStep[],
   waypointIndex?: number,
 ): string {
-  const road = step.road;
+  const road = (lang === "bn" && step.roadBn) || step.road;
   const has = road.length > 0;
   switch (step.type) {
+    case "to station":
+      return translate(lang, "m_toStation", { road });
+    case "board":
+      return translate(lang, "m_board", { road });
+    case "alight":
+      return translate(lang, "m_alight", { road });
     case "depart":
       return has
         ? translate(lang, "m_depart", { road, dir: bearingToDir(step, lang, steps[index + 1]) })

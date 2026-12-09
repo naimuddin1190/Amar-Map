@@ -298,7 +298,10 @@ function PlaceCard({ place, onClose }: { place: Place; onClose: () => void }) {
           {copied ? <Check size={16} className="text-ok" /> : <Copy size={16} />}
         </button>
         {feat.reach && <button
-          onClick={() => showReach(place, useAppStore.getState().mode)}
+          onClick={() => {
+            const m = useAppStore.getState().mode;
+            showReach(place, m === "train" ? "car" : m);
+          }}
           className="grid size-11 place-items-center rounded-xl border border-line hover:bg-surface-3 md:size-10"
           title={t("reach")}
           aria-label={t("reach")}
@@ -377,8 +380,8 @@ function ReachSection() {
           </>
         )}
       </div>
-      <div className="mt-3 grid grid-cols-4 gap-1 rounded-xl bg-surface-3/60 p-1">
-        {MODES.map(({ id, icon: Icon }) => (
+      <div className="mt-3 grid grid-cols-3 gap-1 rounded-xl bg-surface-3/60 p-1">
+        {MODES.filter((m) => m.id !== "train").map(({ id, icon: Icon }) => (
           <button
             key={id}
             onClick={() => {

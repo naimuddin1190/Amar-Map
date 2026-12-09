@@ -1,14 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { OSRM_BASE, upstreamJSON } from "@/lib/server/upstream";
 import { barikoiRoute } from "@/lib/server/barikoi";
+import { trainRoute } from "@/lib/server/rail";
 import type { LngLat, Route, RouteStep, TravelMode } from "@/lib/types";
 
 // The FOSSGIS server exposes one OSRM instance per profile. A self-hosted
 // setup can mirror these paths, or set OSRM_BASE_URL to a single server and
 // the "routed-*" prefix is still used.
+/** CNGs and buses use car roads but are slower (traffic, stops). */
+const SLOWER: Partial<Record<TravelMode, number>> = { cng: 1.15, bus: 1.4 };
+
 const PROFILE_PATH: Record<TravelMode, string> = {
   car: "routed-car",
   motorcycle: "routed-car", // No public motorcycle profile yet; car roads are the closest fit.
+  cng: "routed-car",
+  bus: "routed-car",
+  train: "routed-car", // trains are routed on the railway (see lib/server/rail)
   bike: "routed-bike",
   walk: "routed-foot",
 };
@@ -52,6 +59,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "bad_coords" }, { status: 400 });
   }
 
+  if (mode === "train") {
+    const r = trainRoute(coords[0] as LngLat, coords[coords.length - 1] as LngLat);
+    return r
+      ? NextResponse.json({ routes: [r], source: "rail" })
+      : NextResponse.json({ routes: [], error: "no_train" }, { status: 404 });
+  }
+
   const path = coords.map(([x, y]) => `${x.toFixed(6)},${y.toFixed(6)}`).join(";");
   const params = new URLSearchParams({
     overview: "full",
@@ -76,6 +90,7 @@ export async function POST(req: NextRequest) {
     if (data.code !== "Ok" || !data.routes?.length) {
       return NextResponse.json({ routes: [], error: data.code }, { status: 404 });
     }
+    const slow = SLOWER[mode] ?? 1;
     const routes: Route[] = data.routes.map((r) => {
       const steps: RouteStep[] = r.legs.flatMap((leg) =>
         leg.steps
@@ -89,11 +104,11 @@ export async function POST(req: NextRequest) {
           road: s.name || s.ref || "",
           lanes: s.intersections?.[0]?.lanes,
           distance: s.distance,
-          duration: s.duration,
+          duration: s.duration * slow,
         })),
       );
       const summary = r.legs.map((l) => l.summary).filter(Boolean).join(", ");
-      return { distance: r.distance, duration: r.duration, geometry: r.geometry, steps, summary };
+      return { distance: r.distance, duration: r.duration * slow, geometry: r.geometry, steps, summary };
     });
     return NextResponse.json({ routes, source });
   } catch {

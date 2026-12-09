@@ -135,6 +135,8 @@ interface AppState {
   sheetFull: boolean;
   /** Where the nav car is drawn: snapped onto the route when close to it. */
   navPose: { lng: number; lat: number; heading: number } | null;
+  /** What to draw for the traveller when it differs from the mode (walking to the train). */
+  navVehicle: TravelMode | null;
   setSheetFull: (v: boolean) => void;
 
   setMeasureKind: (k: MeasureKind) => void;
@@ -234,6 +236,7 @@ export const useAppStore = create<AppState>()(
       setNavCam: (c) => set((s) => ({ navCam: { ...s.navCam, ...c } })),
       sheetFull: false,
       navPose: null,
+      navVehicle: null,
       setSheetFull: (sheetFull) => set({ sheetFull }),
 
       setMeasureKind: (measureKind) => set({ measureKind }),
@@ -280,7 +283,7 @@ export const useAppStore = create<AppState>()(
         const here = s.userLocation ? myLocationPlace(s.userLocation) : null;
         set({ waypoints: [here, { ...p, isMyLocation: undefined }], panel: "directions", panelOpen: true, returnLater: null, arrival: null });
       },
-      stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true, navPose: null }),
+      stopNav: () => set({ nav: { active: false, simulate: false }, panelOpen: true, navPose: null, navVehicle: null }),
       setVoiceOn: (voiceOn) => set({ voiceOn }),
 
       setLang: (lang) => set({ lang }),
@@ -394,3 +397,4 @@ export const useAppStore = create<AppState>()(
 export function myLocationPlace(u: { lng: number; lat: number }): Place {
   return { id: "my-location", name: "", lng: u.lng, lat: u.lat, isMyLocation: true };
 }
+

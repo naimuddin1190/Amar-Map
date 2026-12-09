@@ -4,6 +4,7 @@ import {
   ArrowDownUp,
   ArrowUp,
   Bike,
+  Bus,
   Car,
   CornerUpLeft,
   CornerUpRight,
@@ -17,6 +18,7 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  TrainFront,
   X,
 } from "lucide-react";
 import clsx from "clsx";
@@ -31,6 +33,9 @@ import PlaceSearch from "../PlaceSearch";
 export const MODES: { id: TravelMode; icon: typeof Car }[] = [
   { id: "car", icon: Car },
   { id: "motorcycle", icon: MotorbikeIcon as unknown as typeof Car },
+  { id: "cng", icon: CngIcon as unknown as typeof Car },
+  { id: "bus", icon: Bus },
+  { id: "train", icon: TrainFront },
   { id: "bike", icon: Bike },
   { id: "walk", icon: Footprints },
 ];
@@ -46,9 +51,25 @@ function MotorbikeIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+/** A Bangladeshi CNG auto-rickshaw: rounded cab, one wheel in front, two behind. */
+export function CngIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 16V10a5 5 0 0 1 5-5h7l4 5v6" />
+      <path d="M4 10h16" />
+      <path d="M11 5v11" />
+      <circle cx="7" cy="17" r="2" />
+      <circle cx="17" cy="17" r="2" />
+      <path d="M9 17h6" />
+    </svg>
+  );
+}
+
 export function StepIcon({ step, size = 16 }: { step: RouteStep; size?: number }) {
   const p = { size };
   if (step.type === "arrive") return <Flag {...p} />;
+  if (step.type === "board") return <TrainFront {...p} />;
+  if (step.type === "to station" || step.type === "alight") return <Footprints {...p} />;
   if (step.type === "depart") return <ArrowUp {...p} />;
   if (step.type.includes("roundabout") || step.type.includes("rotary")) return <RotateCw {...p} />;
   switch (step.modifier) {
@@ -183,6 +204,8 @@ export default function DirectionsPanel() {
         ))}
       </div>
       {mode === "motorcycle" && <p className="-mt-2 px-1 text-[11px] text-fg-3">{t("motorcycleNote")}</p>}
+      {(mode === "bus" || mode === "cng") && <p className="-mt-2 px-1 text-[11px] text-fg-3">{t("busNote")}</p>}
+      {mode === "train" && <p className="-mt-2 px-1 text-[11px] text-fg-3">{t("trainNote")}</p>}
 
       {/* status */}
       {status === "loading" && (
@@ -192,7 +215,7 @@ export default function DirectionsPanel() {
       )}
       {status === "error" && (
         <div className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
-          {t("routeError")}
+          {t(mode === "train" ? "noTrain" : "routeError")}
         </div>
       )}
       {!routes.length && status === "idle" && <p className="px-1 text-xs text-fg-3">{t("pickOnMap")}</p>}

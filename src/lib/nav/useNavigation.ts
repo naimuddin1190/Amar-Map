@@ -52,11 +52,14 @@ function prepare(route: Route): Prepared {
   return { route, line, totalKm, stepKm, arriveIdx };
 }
 
-const SIM_SPEED_KMH: Record<TravelMode, number> = { car: 32, motorcycle: 30, bike: 14, walk: 5 };
+const SIM_SPEED_KMH: Record<TravelMode, number> = { car: 32, motorcycle: 30, cng: 26, bus: 22, train: 55, bike: 14, walk: 5 };
 // Announce distances, per mode: [far, near, now] in metres.
 const CUES: Record<TravelMode, [number, number, number]> = {
   car: [600, 180, 35],
   motorcycle: [500, 150, 30],
+  cng: [450, 140, 30],
+  bus: [600, 200, 40],
+  train: [2000, 600, 150],
   bike: [250, 80, 20],
   walk: [120, 40, 12],
 };
@@ -404,6 +407,9 @@ export function useNavigation() {
     if (!progress || !prepared || !userLocation) return;
     const s = useAppStore.getState();
     const { doneKm, stepIndex, distToStep, arrived, offRoute, snapped, roadBearing } = progress;
+    // On a train trip you walk to the station, ride, then walk again.
+    const vehicle = s.mode === "train" && prepared.route.steps[stepIndex]?.type !== "alight" ? "walk" : null;
+    if (vehicle !== s.navVehicle) useAppStore.setState({ navVehicle: vehicle });
     const pt: [number, number] = snapped ?? [userLocation.lng, userLocation.lat];
     offCount.current = offRoute ? offCount.current + 1 : 0;
 
